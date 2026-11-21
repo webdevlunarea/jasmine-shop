@@ -1074,13 +1074,23 @@ class Pages extends BaseController
         $kategori = $kategoriBarang . ',' . $kategori;
         $waktu = $this->request->getVar('waktu');
         $headerFile = $this->request->getFile('header');
-        $header = file_get_contents($headerFile->getTempName());
-        // $counter = explode(",", $this->request->getVar('arrCounter'));
         $isi = $this->request->getVar('isi');
+
+        if (!$headerFile || !$headerFile->isValid() || $headerFile->hasMoved()) {
+            session()->setFlashdata('msg', 'Gambar header gagal diunggah. Pilih gambar lalu coba lagi.');
+            return redirect()->back()->withInput();
+        }
+
+        $header = file_get_contents($headerFile->getTempName());
+        if ($header === false || $header === '') {
+            session()->setFlashdata('msg', 'Gambar header tidak dapat dibaca. Pilih gambar lain lalu coba lagi.');
+            return redirect()->back()->withInput();
+        }
+
+        // $counter = explode(",", $this->request->getVar('arrCounter'));
 
         $d = strtotime("+7 Hours");
         $id = "A" . date("YmdHis", $d);
-        $insertGambarArtikel = ['id' => $id];
 
         // $isi = [];
         // $counterGambar = 0;
@@ -1110,20 +1120,40 @@ class Pages extends BaseController
         $path = str_replace("?", "", $path);
         $path = str_replace(" ", "-", $path);
         $path = strtolower($path);
-        $this->artikelModel->insert([
-            'id' => $id,
-            'judul' => $judul,
-            'path' => $path,
-            'penulis' => $penulis,
-            'kategori' => $kategori,
-            'waktu' => $waktu,
-            'isi' => $isi,
-            'header' => $header,
-            'suka' => 0,
-            'bagikan' => 0,
-            'komen' => json_encode([]),
-        ]);
-        $this->gambarArtikelModel->insert($insertGambarArtikel);
+        $db = db_connect();
+        $db->transBegin();
+        try {
+            $this->artikelModel->insert([
+                'id' => $id,
+                'judul' => $judul,
+                'path' => $path,
+                'penulis' => $penulis,
+                'kategori' => $kategori,
+                'waktu' => $waktu,
+                'isi' => $isi,
+                'header' => $header,
+                'suka' => 0,
+                'bagikan' => 0,
+                'komen' => json_encode([]),
+            ]);
+
+            // gambar1 is NOT NULL in the legacy article-image schema; keep an empty slot for articles without inline images.
+            $this->gambarArtikelModel->insert(['id' => $id, 'gambar1' => '']);
+
+            if ($db->transStatus() === false) {
+                throw new \RuntimeException('Database rejected one or more article records.');
+            }
+
+            $db->transCommit();
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Tambah artikel gagal ({id}): {message}', [
+                'id' => $id,
+                'message' => $e->getMessage(),
+            ]);
+            session()->setFlashdata('msg', 'Artikel belum tersimpan. Periksa isian dan gambar header, lalu coba lagi.');
+            return redirect()->back()->withInput();
+        }
 
         session()->setFlashdata('msg', 'Artikel berhasil ditambahkan');
         return redirect()->to('/article/' . $path);
