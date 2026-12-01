@@ -69,6 +69,7 @@ final class AdminModulesViewTest extends CIUnitTestCase
             if (!$form && empty($attrs['name'])) continue;
             $row=[]; foreach ($form?['action','method','enctype']:['name','type','value','min','max','step','maxlength','multiple'] as $key) $row[$key]=$attrs[$key]??'';
             if (!$form && $row['name']==='cari') { $row['type']=''; $row['value']=''; }
+            if (!$form && $row['name']==='waktu' && $row['type']==='datetime-local' && $row['value']!=='') $row['value']='[datetime-local default]';
             $result[$form?'forms':'fields'][]=$row;
         }
         return $result;

@@ -180,15 +180,33 @@ class GambarController extends BaseController
 
     public function tampilGambarArtikel($idArtikel, $urutan = false)
     {
+        $articleQuery = new ArtikelModel();
+        if ((string) session('role') !== '1') {
+            $articleQuery->where('waktu <=', ArtikelModel::publicationCutoff());
+        }
+        $artikel = $articleQuery->where(['id' => $idArtikel])->first();
+        if (!$artikel) {
+            return $this->response->setStatusCode(404)->setHeader('Cache-Control', 'no-store')->setBody('');
+        }
+
         if ($urutan) {
+            $slot = filter_var($urutan, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 50]]);
+            if ($slot === false) {
+                return $this->response->setStatusCode(404)->setHeader('Cache-Control', 'no-store')->setBody('');
+            }
             $gambar = $this->gambarArtikelModel->where(['id' => $idArtikel])->first();
-            $gambarSelected = $gambar['gambar' . $urutan];
+            $gambarSelected = $gambar['gambar' . $slot] ?? null;
         } else {
-            $artikel = $this->artikelModel->getArtikel($idArtikel);
             $gambarSelected = $artikel['header'];
         }
-        $this->response->setHeader('Content-Type', 'image/webp');
-        echo $gambarSelected;
+        if (!is_string($gambarSelected) || $gambarSelected === '') {
+            return $this->response->setStatusCode(404)->setHeader('Cache-Control', 'no-store')->setBody('');
+        }
+        return $this->response
+            ->setHeader('Content-Type', 'image/webp')
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setHeader('Cache-Control', 'public, max-age=300')
+            ->setBody($gambarSelected);
     }
     public function tampilGambarUser($email_user) //emailnya di base64
     {

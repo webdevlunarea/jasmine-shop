@@ -106,7 +106,7 @@
         </form>
 
         <?php if ((string)session('role') === '1') { ?>
-        <?= view('partials/admin_page_heading', ['adminHeadingTitle'=>'Artikel', 'adminHeadingGroup'=>'Promosi & konten', 'adminHeadingDescription'=>'Kelola tulisan dan referensi furniture untuk pengunjung website.', 'adminHeadingActions'=>[['label'=>'Tambah artikel', 'href'=>'/addarticle', 'icon'=>'add', 'primary'=>true, 'external'=>false]]], ['saveData'=>false]); ?>
+        <?= view('partials/admin_page_heading', ['adminHeadingTitle'=>'Artikel', 'adminHeadingGroup'=>'Promosi & konten', 'adminHeadingDescription'=>'Kelola artikel; jadwalkan publikasi agar tampil otomatis pada waktunya.', 'adminHeadingActions'=>[['label'=>'Tambah artikel', 'href'=>'/addarticle', 'icon'=>'add', 'primary'=>true, 'external'=>false]]], ['saveData'=>false]); ?>
 
         <?php } ?>
 

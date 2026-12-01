@@ -9,8 +9,8 @@ use CodeIgniter\HTTP\ResponseInterface;
 /** Serves a cached sitemap containing only public, indexable storefront URLs. */
 class SitemapController extends BaseController
 {
-    private const CACHE_KEY = 'public_sitemap_xml_v1';
-    private const CACHE_TTL = 1800;
+    private const CACHE_KEY = 'public_sitemap_xml_v2';
+    private const CACHE_TTL = 60;
 
     public function index(): ResponseInterface
     {
@@ -22,7 +22,7 @@ class SitemapController extends BaseController
 
         return $this->response
             ->setContentType('application/xml', 'UTF-8')
-            ->setHeader('Cache-Control', 'public, max-age=1800, s-maxage=1800')
+            ->setHeader('Cache-Control', 'public, max-age=60, s-maxage=60')
             ->setBody($xml);
     }
 
@@ -65,7 +65,10 @@ class SitemapController extends BaseController
             }
         }
 
-        $articles = (new ArtikelModel())->select('path')->findAll();
+        $articles = (new ArtikelModel())
+            ->select('path')
+            ->where('waktu <=', ArtikelModel::publicationCutoff())
+            ->findAll();
         foreach ($articles as $article) {
             $path = trim((string) ($article['path'] ?? ''));
             if ($this->isSafeSlug($path)) {

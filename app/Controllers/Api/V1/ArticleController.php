@@ -21,6 +21,9 @@ final class ArticleController extends ApiController
                 return $this->failure('VALIDATION_ERROR', 'Filter artikel terlalu panjang.', 422);
             }
             $countModel = new ArtikelModel();
+            $publicationCutoff = ArtikelModel::publicationCutoff();
+            $model->where('waktu <=', $publicationCutoff);
+            $countModel->where('waktu <=', $publicationCutoff);
             if ($category !== '') { $model->like('kategori', $category); $countModel->like('kategori', $category); }
             if ($query !== '') {
                 $model->groupStart()->like('judul', $query)->orLike('isi', $query)->groupEnd();
@@ -43,7 +46,10 @@ final class ArticleController extends ApiController
     public function show(string $slug)
     {
         try {
-            $row = (new ArtikelModel())->where('path', $slug)->first();
+            $row = (new ArtikelModel())
+                ->where('path', $slug)
+                ->where('waktu <=', ArtikelModel::publicationCutoff())
+                ->first();
             if (!$row) return $this->failure('ARTICLE_NOT_FOUND', 'Artikel tidak ditemukan.', 404);
 
             $article = $this->articleSummary($row);

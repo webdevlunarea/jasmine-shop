@@ -57,9 +57,9 @@
                                 </div>
                             </td>
                         <tr>
-                            <td>Tanggal Ubah</td>
+                            <td>Jadwal Publikasi</td>
                             <td>
-                                <div class="baris"><input type="datetime-local" class="form-control" name="waktu" required value="<?= $waktu; ?>">
+                                <div class="baris"><input type="datetime-local" class="form-control" name="waktu" required value="<?= esc($waktu, 'attr'); ?>">
                                 </div>
                             </td>
                         </tr>

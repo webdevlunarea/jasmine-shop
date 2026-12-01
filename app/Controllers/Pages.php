@@ -907,16 +907,21 @@ class Pages extends BaseController
     }
     public function article($judul_article = false)
     {
-        $getArtikel = $this->artikelModel->getArtikelJudul($judul_article);
+        $isAdmin = (string) session('role') === '1';
+        $getArtikel = $this->artikelModel->getArtikelJudul($judul_article, !$isAdmin);
         $bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
         if (!$getArtikel) return redirect()->to('article');
         if ($judul_article) {
             $artikel = $getArtikel['cur'];
+            $artikel['publication_at'] = (string) ($artikel['waktu'] ?? '');
+            $artikel['publication_scheduled'] = $artikel['publication_at'] > ArtikelModel::publicationCutoff();
             $artikel['header'] = '/imgart/' . $artikel['id'];
             $artikel['kategori'] = explode(",", $artikel['kategori']);
             $artikel['waktu'] = date("d", strtotime($artikel['waktu'])) . " " . $bulan[date("m", strtotime($artikel['waktu'])) - 1] . " " . date("Y", strtotime($artikel['waktu']));
 
-            $artikelTerkait = $this->artikelModel->like('kategori', $artikel['kategori'][0], 'both')->findAll();
+            $artikelTerkaitModel = new ArtikelModel();
+            if (!$isAdmin) $artikelTerkaitModel->where('waktu <=', ArtikelModel::publicationCutoff());
+            $artikelTerkait = $artikelTerkaitModel->like('kategori', $artikel['kategori'][0], 'both')->findAll();
             foreach ($artikelTerkait as $ind_a => $a) {
                 $artikelTerkait[$ind_a]['header'] = '/imgart/' . $a['id'];
                 if (preg_match('/<p>(.*?)<\/p>/', $a['isi'], $matches)) {
@@ -1019,7 +1024,9 @@ class Pages extends BaseController
     }
     public function findArticle($cari)
     {
-        $artikel = $this->artikelModel->like('judul', str_replace("-", " ", $cari), 'both')->orderBy('id', 'desc')->findAll();
+        $articleQuery = new ArtikelModel();
+        if ((string) session('role') !== '1') $articleQuery->where('waktu <=', ArtikelModel::publicationCutoff());
+        $artikel = $articleQuery->like('judul', str_replace("-", " ", $cari), 'both')->orderBy('id', 'desc')->findAll();
         $bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
         foreach ($artikel as $ind_a => $a) {
             $artikel[$ind_a]['header'] = '/imgart/' . $a['id'];
@@ -1040,7 +1047,7 @@ class Pages extends BaseController
     }
     public function articleCategory($kategori)
     {
-        $artikel = $this->artikelModel->getArtikelKategori($kategori);
+        $artikel = $this->artikelModel->getArtikelKategori($kategori, (string) session('role') !== '1');
         $bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
         if (!$artikel) return redirect()->to('article');
         foreach ($artikel as $ind_a => $a) {
@@ -1061,7 +1068,8 @@ class Pages extends BaseController
         $tinymce_key = env('TINYMCE_KEY', 'DefaultValue');
         $data = [
             'title' => 'Tambah Artikel',
-            'tinymce' => $tinymce_key
+            'tinymce' => $tinymce_key,
+            'waktu' => (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Jakarta')))->format('Y-m-d\\TH:i'),
         ];
         return view('pages/addArtikel1', $data);
     }
@@ -1072,9 +1080,14 @@ class Pages extends BaseController
         $kategori = $this->request->getVar('kategori');
         $kategoriBarang = $this->request->getVar('kategori-barang');
         $kategori = $kategoriBarang . ',' . $kategori;
-        $waktu = $this->request->getVar('waktu');
+        $waktu = ArtikelModel::normalizePublicationTime((string) $this->request->getVar('waktu'));
         $headerFile = $this->request->getFile('header');
         $isi = $this->request->getVar('isi');
+
+        if ($waktu === null) {
+            session()->setFlashdata('msg', 'Tanggal dan waktu publikasi tidak valid. Periksa kembali jadwal artikel.');
+            return redirect()->back()->withInput();
+        }
 
         if (!$headerFile || !$headerFile->isValid() || $headerFile->hasMoved()) {
             session()->setFlashdata('msg', 'Gambar header gagal diunggah. Pilih gambar lalu coba lagi.');
@@ -1155,20 +1168,24 @@ class Pages extends BaseController
             return redirect()->back()->withInput();
         }
 
-        session()->setFlashdata('msg', 'Artikel berhasil ditambahkan');
+        $isScheduled = $waktu > ArtikelModel::publicationCutoff();
+        session()->setFlashdata('msg', $isScheduled
+            ? 'Artikel berhasil dijadwalkan untuk ' . (new \DateTimeImmutable($waktu, new \DateTimeZone('Asia/Jakarta')))->format('d-m-Y H:i') . ' WIB.'
+            : 'Artikel berhasil dipublikasikan.');
+        cache()->delete('public_sitemap_xml_v2');
         return redirect()->to('/article/' . $path);
     }
     public function editArticle($id)
     {
         $artikel = $this->artikelModel->where(['id' => $id])->first();
+        if (!$artikel) return redirect()->to('/article')->with('msg', 'Artikel tidak ditemukan.');
         // $artikel['isi'] = json_decode($artikel['isi'], true);
         // $counterIsi = count($artikel['isi']);
         // $arrCounterIsi = [];
         // for ($i = 1; $i <= $counterIsi; $i++) {
         //     array_push($arrCounterIsi, $i);
         // }
-        $d = strtotime("+7 Hours");
-        $waktu = date("Y-m-d H:i:", $d) . "00";
+        $waktu = substr(str_replace(' ', 'T', (string) ($artikel['waktu'] ?? '')), 0, 16);
         $tinymce_key = env('TINYMCE_KEY', 'DefaultValue');
         $data = [
             'title' => 'Edit Artikel',
@@ -1191,9 +1208,14 @@ class Pages extends BaseController
         $kategori = $this->request->getVar('kategori');
         $kategoriBarang = $this->request->getVar('kategori-barang');
         $kategori = $kategoriBarang . ',' . $kategori;
-        $waktu = $this->request->getVar('waktu');
+        $waktu = ArtikelModel::normalizePublicationTime((string) $this->request->getVar('waktu'));
         $isi = $this->request->getVar('isi');
         $header = $this->request->getFile('header');
+
+        if ($waktu === null) {
+            session()->setFlashdata('msg', 'Tanggal dan waktu publikasi tidak valid. Periksa kembali jadwal artikel.');
+            return redirect()->back()->withInput();
+        }
 
         $path = str_replace(",", "", $judul);
         $path = str_replace(".", "", $path);
@@ -1202,28 +1224,46 @@ class Pages extends BaseController
         $path = str_replace(" ", "-", $path);
         $path = strtolower($path);
 
-        if (!empty($_FILES['header']['tmp_name'])) {
-            $this->artikelModel->where(['id' => $id])->set([
-                'judul' => $judul,
-                'path' => $path,
-                'penulis' => $penulis,
-                'kategori' => $kategori,
-                'waktu' => $waktu,
-                'isi' => $isi,
-                'header' => file_get_contents($header),
-            ])->update();
-        } else {
-            $this->artikelModel->where(['id' => $id])->set([
-                'judul' => $judul,
-                'path' => $path,
-                'penulis' => $penulis,
-                'kategori' => $kategori,
-                'waktu' => $waktu,
-                'isi' => $isi
-            ])->update();
+        $artikel = $this->artikelModel->find($id);
+        if (!$artikel) return redirect()->to('/article')->with('msg', 'Artikel tidak ditemukan.');
+
+        $payload = [
+            'judul' => $judul,
+            'path' => $path,
+            'penulis' => $penulis,
+            'kategori' => $kategori,
+            'waktu' => $waktu,
+            'isi' => $isi,
+        ];
+        $hasHeaderUpload = $header && $header->getError() !== UPLOAD_ERR_NO_FILE;
+        if ($hasHeaderUpload) {
+            if (!$header->isValid() || $header->hasMoved()) {
+                session()->setFlashdata('msg', 'Gambar header gagal diunggah. Pilih gambar lain lalu coba lagi.');
+                return redirect()->back()->withInput();
+            }
+            $headerContents = file_get_contents($header->getTempName());
+            if ($headerContents === false || $headerContents === '') {
+                session()->setFlashdata('msg', 'Gambar header tidak dapat dibaca. Pilih gambar lain lalu coba lagi.');
+                return redirect()->back()->withInput();
+            }
+            $payload['header'] = $headerContents;
         }
 
-        session()->setFlashdata('msg', 'Artikel berhasil diubah');
+        try {
+            if (!$this->artikelModel->update($id, $payload)) {
+                throw new \RuntimeException('Database rejected the article update.');
+            }
+        } catch (\Throwable $e) {
+            log_message('error', 'Edit artikel gagal ({id}): {message}', ['id' => $id, 'message' => $e->getMessage()]);
+            session()->setFlashdata('msg', 'Artikel belum tersimpan. Periksa isian dan gambar header, lalu coba lagi.');
+            return redirect()->back()->withInput();
+        }
+
+        $isScheduled = $waktu > ArtikelModel::publicationCutoff();
+        session()->setFlashdata('msg', $isScheduled
+            ? 'Jadwal publikasi artikel diperbarui ke ' . (new \DateTimeImmutable($waktu, new \DateTimeZone('Asia/Jakarta')))->format('d-m-Y H:i') . ' WIB.'
+            : 'Artikel berhasil dipublikasikan.');
+        cache()->delete('public_sitemap_xml_v2');
         return redirect()->to('/article/' . $path);
     }
     public function actionDeleteArticle($id)
@@ -1234,6 +1274,7 @@ class Pages extends BaseController
             return redirect()->to('/article');
         }
         $this->artikelModel->where(['id' => $id])->delete();
+        cache()->delete('public_sitemap_xml_v2');
         session()->setFlashdata('msg', 'Artikel ' . $artikel['judul'] . ' berhasil dihapus');
         return redirect()->to('/article');
     }
@@ -1251,7 +1292,9 @@ class Pages extends BaseController
             return redirect()->to('/article/' . rawurlencode((string) $judul_article))->with('msg', 'Komentar terlalu sering dikirim. Coba lagi beberapa saat.');
         }
         $artikel = $this->artikelModel->where(['path' => $judul_article])->first();
-        if (!$artikel) return redirect()->to('/article')->with('msg', 'Artikel tidak ditemukan.');
+        if (!$artikel || ((string) session('role') !== '1' && (string) $artikel['waktu'] > ArtikelModel::publicationCutoff())) {
+            return redirect()->to('/article')->with('msg', 'Artikel tidak ditemukan.');
+        }
         $nama = trim((string)$this->request->getPost('nama'));
         $isi = trim((string)$this->request->getPost('isi'));
         if ($nama === '' || mb_strlen($nama) > 80 || $isi === '' || mb_strlen($isi) > 1500) {
@@ -1294,6 +1337,10 @@ class Pages extends BaseController
     {
         $email = strtolower(trim((string) $this->request->getPost('email')));
         $redirect = '/article/' . rawurlencode((string) $judul_article);
+        $artikel = $this->artikelModel->where(['path' => $judul_article])->first();
+        if (!$artikel || ((string) session('role') !== '1' && (string) $artikel['waktu'] > ArtikelModel::publicationCutoff())) {
+            return redirect()->to('/article')->with('msg', 'Artikel tidak ditemukan.');
+        }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254) {
             return redirect()->to($redirect)->with('msg', 'Masukkan alamat email yang valid.');
         }
@@ -1310,12 +1357,18 @@ class Pages extends BaseController
     public function addLikeArticle($id_artikel)
     {
         $artikelCurr = $this->artikelModel->getArtikel($id_artikel);
+        if (!$artikelCurr || ((string) session('role') !== '1' && (string) $artikelCurr['waktu'] > ArtikelModel::publicationCutoff())) {
+            return redirect()->to('/article');
+        }
         $this->artikelModel->where(['id' => $id_artikel])->set(['suka' => $artikelCurr['suka'] + 1])->update();
         return redirect()->to('/article/' . $artikelCurr['path']);
     }
     public function addShareArticle($id_artikel)
     {
         $artikelCurr = $this->artikelModel->getArtikel($id_artikel);
+        if (!$artikelCurr || ((string) session('role') !== '1' && (string) $artikelCurr['waktu'] > ArtikelModel::publicationCutoff())) {
+            return redirect()->to('/article');
+        }
         $this->artikelModel->where(['id' => $id_artikel])->set(['bagikan' => $artikelCurr['bagikan'] + 1])->update();
         return redirect()->to('/article/' . $artikelCurr['path']);
     }
@@ -7265,7 +7318,9 @@ class Pages extends BaseController
     }
     public function contact()
     {
-        $artikel = $this->artikelModel->orderBy('rand()')->limit(3)->findAll();
+        $artikel = (new ArtikelModel())
+            ->where('waktu <=', ArtikelModel::publicationCutoff())
+            ->orderBy('rand()')->limit(3)->findAll();
         $bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
         // helper trim sederhana (bisa dipindah ke library kalau mau)

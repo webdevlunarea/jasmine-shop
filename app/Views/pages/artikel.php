@@ -94,6 +94,9 @@
 <div class="konten artikel public-article-detail">
     <div class="container mb-5">
         <div class="article-cover-wrap image-skeleton"><img data-skeleton-image src="<?= esc($artikel['header'], 'attr'); ?>" alt="<?= esc($artikel['judul'], 'attr'); ?>" class="header article-cover"></div>
+        <?php if ((string) session('role') === '1' && !empty($artikel['publication_scheduled'])) { ?>
+            <p class="alert alert-warning mt-3 mb-0" role="status">Artikel terjadwal untuk <?= esc((new \DateTimeImmutable($artikel['publication_at'], new \DateTimeZone('Asia/Jakarta')))->format('d M Y, H:i'), 'html'); ?> WIB. Artikel akan tampil otomatis pada waktu tersebut.</p>
+        <?php } ?>
         <article class="p-5 mx-5 show-ke-hide article-content-card">
             <div class="d-flex justify-content-between">
                 <div class="d-flex gap-1 mb-3">

@@ -22,32 +22,66 @@ class ArtikelModel extends Model
         'keywords',
     ];
 
-    public function getArtikel($id = false)
+    public static function publicationCutoff(): string
     {
+        return (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Jakarta')))->format('Y-m-d H:i:s');
+    }
+
+    public static function normalizePublicationTime(string $value): ?string
+    {
+        $value = trim($value);
+        $timezone = new \DateTimeZone('Asia/Jakarta');
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d\\TH:i', $value, $timezone);
+        $errors = \DateTimeImmutable::getLastErrors();
+
+        if (!$date || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))) {
+            return null;
+        }
+
+        return $date->format('Y-m-d H:i:s');
+    }
+
+    private function onlyPublished(bool $publishedOnly): void
+    {
+        if ($publishedOnly) {
+            $this->where('waktu <=', self::publicationCutoff());
+        }
+    }
+
+    public function getArtikel($id = false, bool $publishedOnly = false)
+    {
+        $this->onlyPublished($publishedOnly);
         if ($id == false) {
             return $this->orderBy('id', 'asc')->findAll();
         }
         return $this->where(['id' => $id])->first();
     }
-    public function getArtikelJudul($judul = false)
+    public function getArtikelJudul($judul = false, bool $publishedOnly = false)
     {
         if ($judul == false) {
+            $this->onlyPublished($publishedOnly);
             return $this->orderBy('id', 'desc')->findAll();
         }
+        $this->onlyPublished($publishedOnly);
         $cur = $this->where(['path' => $judul])->first();
         if (!$cur) {
             return null;
         }
-        $prev = $this->where('id_count <', $cur['id_count'])->orderBy('id_count', 'desc')->first();
-        $next = $this->where('id_count >', $cur['id_count'])->first();
+        $prevModel = new self($this->db);
+        $prevModel->onlyPublished($publishedOnly);
+        $prev = $prevModel->where('id_count <', $cur['id_count'])->orderBy('id_count', 'desc')->first();
+        $nextModel = new self($this->db);
+        $nextModel->onlyPublished($publishedOnly);
+        $next = $nextModel->where('id_count >', $cur['id_count'])->orderBy('id_count', 'asc')->first();
         return [
             'cur' => $cur,
             'prev' => $prev,
             'next' => $next,
         ];
     }
-    public function getArtikelKategori($kategori = false)
+    public function getArtikelKategori($kategori = false, bool $publishedOnly = false)
     {
+        $this->onlyPublished($publishedOnly);
         if ($kategori == false) {
             return $this->orderBy('id', 'asc')->findAll();
         }
