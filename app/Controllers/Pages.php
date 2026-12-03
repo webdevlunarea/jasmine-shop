@@ -1127,12 +1127,7 @@ class Pages extends BaseController
         //     array_push($isi, $itemIsi);
         // }
 
-        $path = str_replace(",", "", $judul);
-        $path = str_replace(".", "", $path);
-        $path = str_replace("& ", "", $path);
-        $path = str_replace("?", "", $path);
-        $path = str_replace(" ", "-", $path);
-        $path = strtolower($path);
+        $path = ArtikelModel::slugifyTitle((string) $judul);
         $db = db_connect();
         $db->transBegin();
         try {
@@ -1217,12 +1212,7 @@ class Pages extends BaseController
             return redirect()->back()->withInput();
         }
 
-        $path = str_replace(",", "", $judul);
-        $path = str_replace(".", "", $path);
-        $path = str_replace("& ", "", $path);
-        $path = str_replace("?", "", $path);
-        $path = str_replace(" ", "-", $path);
-        $path = strtolower($path);
+        $path = ArtikelModel::slugifyTitle((string) $judul);
 
         $artikel = $this->artikelModel->find($id);
         if (!$artikel) return redirect()->to('/article')->with('msg', 'Artikel tidak ditemukan.');

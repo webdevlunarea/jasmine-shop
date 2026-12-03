@@ -41,6 +41,15 @@ class ArtikelModel extends Model
         return $date->format('Y-m-d H:i:s');
     }
 
+    public static function slugifyTitle(string $title): string
+    {
+        $asciiTitle = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', trim($title));
+        $source = $asciiTitle === false ? trim($title) : $asciiTitle;
+        $slug = strtolower((string) preg_replace('/[^a-zA-Z0-9]+/', '-', $source));
+
+        return trim($slug, '-');
+    }
+
     private function onlyPublished(bool $publishedOnly): void
     {
         if ($publishedOnly) {

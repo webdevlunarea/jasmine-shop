@@ -20,6 +20,14 @@ final class ArticlePublicationTimeTest extends CIUnitTestCase
         $this->assertNull(ArtikelModel::normalizePublicationTime(''));
     }
 
+    public function testNewArticleSlugsRemoveCharactersDisallowedByRouter(): void
+    {
+        $this->assertSame(
+            'jangan-tergiur-modelnya-5-hal-yang-wajib-dicek-sebelum-membeli-furniture',
+            ArtikelModel::slugifyTitle('Jangan Tergiur Modelnya! 5 Hal yang Wajib Dicek Sebelum Membeli Furniture')
+        );
+    }
+
     public function testScheduledArticlesStayHiddenUntilTheirPublicationTime(): void
     {
         $db = Database::connect([
