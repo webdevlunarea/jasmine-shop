@@ -31,6 +31,7 @@ class Filters extends BaseConfig
         'passwordSession' => \App\Filters\PasswordSessionFilter::class,
         'apiCustomer' => \App\Filters\ApiCustomerFilter::class,
         'apiVersion' => \App\Filters\ApiVersionFilter::class,
+        'articlePostSize' => \App\Filters\ArticlePostSizeFilter::class,
     ];
 
     /**

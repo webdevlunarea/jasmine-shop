@@ -47,6 +47,7 @@ final class ArticleController extends ApiController
     {
         try {
             $row = (new ArtikelModel())
+                ->select('id,judul,path,penulis,waktu,kategori,suka,bagikan,keywords,LEFT(isi, 1500) AS excerpt_source, (header IS NOT NULL AND OCTET_LENGTH(header) > 0) AS has_header', false)
                 ->where('path', $slug)
                 ->where('waktu <=', ArtikelModel::publicationCutoff())
                 ->first();

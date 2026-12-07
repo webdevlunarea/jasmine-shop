@@ -34,6 +34,7 @@ use App\Models\ShippingInternalCoverageModel;
 use App\Models\ShippingMethodModel;
 use App\Models\ShippingQuoteModel;
 use App\Services\Shipping\ShippingService;
+use App\Services\ArticleImageProcessor;
 use App\Services\Payments\PaymentSafety;
 use DOMDocument;
 use Exception;
@@ -920,6 +921,7 @@ class Pages extends BaseController
             $artikel['waktu'] = date("d", strtotime($artikel['waktu'])) . " " . $bulan[date("m", strtotime($artikel['waktu'])) - 1] . " " . date("Y", strtotime($artikel['waktu']));
 
             $artikelTerkaitModel = new ArtikelModel();
+            $artikelTerkaitModel->select(ArtikelModel::PUBLIC_ARTICLE_FIELDS);
             if (!$isAdmin) $artikelTerkaitModel->where('waktu <=', ArtikelModel::publicationCutoff());
             $artikelTerkait = $artikelTerkaitModel->like('kategori', $artikel['kategori'][0], 'both')->findAll();
             foreach ($artikelTerkait as $ind_a => $a) {
@@ -1025,6 +1027,7 @@ class Pages extends BaseController
     public function findArticle($cari)
     {
         $articleQuery = new ArtikelModel();
+        $articleQuery->select(ArtikelModel::PUBLIC_ARTICLE_FIELDS);
         if ((string) session('role') !== '1') $articleQuery->where('waktu <=', ArtikelModel::publicationCutoff());
         $artikel = $articleQuery->like('judul', str_replace("-", " ", $cari), 'both')->orderBy('id', 'desc')->findAll();
         $bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
@@ -1070,11 +1073,17 @@ class Pages extends BaseController
             'title' => 'Tambah Artikel',
             'tinymce' => $tinymce_key,
             'waktu' => (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Jakarta')))->format('Y-m-d\\TH:i'),
+            'maxHeaderUploadMb' => round($this->articleHeaderUploadLimitBytes() / 1048576, 1),
         ];
         return view('pages/addArtikel1', $data);
     }
     public function actionAddArticle()
     {
+        if ($this->articleRequestExceedsPostLimit()) {
+            session()->setFlashdata('msg', 'Ukuran total formulir melewati batas server. Kecilkan gambar header atau isi artikel lalu kirim kembali.');
+            return redirect()->back()->withInput();
+        }
+
         $judul = $this->request->getVar('judul');
         $penulis = $this->request->getVar('penulis');
         $kategori = $this->request->getVar('kategori');
@@ -1089,14 +1098,14 @@ class Pages extends BaseController
             return redirect()->back()->withInput();
         }
 
-        if (!$headerFile || !$headerFile->isValid() || $headerFile->hasMoved()) {
-            session()->setFlashdata('msg', 'Gambar header gagal diunggah. Pilih gambar lalu coba lagi.');
+        try {
+            $header = $this->articleHeaderWebp($headerFile);
+        } catch (\InvalidArgumentException $e) {
+            session()->setFlashdata('msg', $e->getMessage());
             return redirect()->back()->withInput();
-        }
-
-        $header = file_get_contents($headerFile->getTempName());
-        if ($header === false || $header === '') {
-            session()->setFlashdata('msg', 'Gambar header tidak dapat dibaca. Pilih gambar lain lalu coba lagi.');
+        } catch (\Throwable $e) {
+            log_message('error', 'Pemrosesan header artikel gagal: {message}', ['message' => $e->getMessage()]);
+            session()->setFlashdata('msg', 'Gambar header gagal diproses. Coba gambar JPG, PNG, atau WebP yang lebih kecil.');
             return redirect()->back()->withInput();
         }
 
@@ -1172,7 +1181,7 @@ class Pages extends BaseController
     }
     public function editArticle($id)
     {
-        $artikel = $this->artikelModel->where(['id' => $id])->first();
+        $artikel = $this->artikelModel->select(ArtikelModel::PUBLIC_ARTICLE_FIELDS)->where(['id' => $id])->first();
         if (!$artikel) return redirect()->to('/article')->with('msg', 'Artikel tidak ditemukan.');
         // $artikel['isi'] = json_decode($artikel['isi'], true);
         // $counterIsi = count($artikel['isi']);
@@ -1191,13 +1200,19 @@ class Pages extends BaseController
             // 'arrCounterIsi' => json_encode($arrCounterIsi),
             // 'arrCounter' => implode(",", $arrCounterIsi),
             'waktu' => $waktu,
-            'tinymce' => $tinymce_key
+            'tinymce' => $tinymce_key,
+            'maxHeaderUploadMb' => round($this->articleHeaderUploadLimitBytes() / 1048576, 1)
 
         ];
         return view('pages/editArtikel', $data);
     }
     public function actionEditArticle($id)
     {
+        if ($this->articleRequestExceedsPostLimit()) {
+            session()->setFlashdata('msg', 'Ukuran total formulir melewati batas server. Kecilkan gambar header atau isi artikel lalu kirim kembali.');
+            return redirect()->back()->withInput();
+        }
+
         $judul = $this->request->getVar('judul');
         $penulis = $this->request->getVar('penulis');
         $kategori = $this->request->getVar('kategori');
@@ -1214,7 +1229,7 @@ class Pages extends BaseController
 
         $path = ArtikelModel::slugifyTitle((string) $judul);
 
-        $artikel = $this->artikelModel->find($id);
+        $artikel = $this->artikelModel->select(ArtikelModel::PUBLIC_ARTICLE_FIELDS)->find($id);
         if (!$artikel) return redirect()->to('/article')->with('msg', 'Artikel tidak ditemukan.');
 
         $payload = [
@@ -1227,16 +1242,16 @@ class Pages extends BaseController
         ];
         $hasHeaderUpload = $header && $header->getError() !== UPLOAD_ERR_NO_FILE;
         if ($hasHeaderUpload) {
-            if (!$header->isValid() || $header->hasMoved()) {
-                session()->setFlashdata('msg', 'Gambar header gagal diunggah. Pilih gambar lain lalu coba lagi.');
+            try {
+                $payload['header'] = $this->articleHeaderWebp($header);
+            } catch (\InvalidArgumentException $e) {
+                session()->setFlashdata('msg', $e->getMessage());
+                return redirect()->back()->withInput();
+            } catch (\Throwable $e) {
+                log_message('error', 'Pemrosesan header edit artikel gagal ({id}): {message}', ['id' => $id, 'message' => $e->getMessage()]);
+                session()->setFlashdata('msg', 'Gambar header gagal diproses. Coba gambar JPG, PNG, atau WebP yang lebih kecil.');
                 return redirect()->back()->withInput();
             }
-            $headerContents = file_get_contents($header->getTempName());
-            if ($headerContents === false || $headerContents === '') {
-                session()->setFlashdata('msg', 'Gambar header tidak dapat dibaca. Pilih gambar lain lalu coba lagi.');
-                return redirect()->back()->withInput();
-            }
-            $payload['header'] = $headerContents;
         }
 
         try {
@@ -1256,6 +1271,75 @@ class Pages extends BaseController
         cache()->delete('public_sitemap_xml_v2');
         return redirect()->to('/article/' . $path);
     }
+
+    private function articleHeaderWebp($file): string
+    {
+        if (!$file) {
+            throw new \InvalidArgumentException('Pilih gambar header sebelum menyimpan artikel.');
+        }
+
+        $error = $file->getError();
+        if ($error !== UPLOAD_ERR_OK) {
+            $messages = [
+                UPLOAD_ERR_INI_SIZE => 'Gambar melewati batas upload PHP server. Pilih file lebih kecil atau minta admin server menaikkan batas upload.',
+                UPLOAD_ERR_FORM_SIZE => 'Ukuran gambar melewati batas formulir.',
+                UPLOAD_ERR_PARTIAL => 'Upload gambar terputus. Pilih file lalu coba kembali.',
+                UPLOAD_ERR_NO_TMP_DIR => 'Folder sementara upload tidak tersedia di server.',
+                UPLOAD_ERR_CANT_WRITE => 'Server gagal menulis file upload. Periksa ruang disk dan izin folder sementara.',
+                UPLOAD_ERR_EXTENSION => 'Ekstensi PHP menghentikan upload gambar.',
+                UPLOAD_ERR_NO_FILE => 'Pilih gambar header sebelum menyimpan artikel.',
+            ];
+            log_message('error', 'Upload header artikel gagal dengan kode PHP {code}', ['code' => $error]);
+            throw new \InvalidArgumentException($messages[$error] ?? 'Upload gambar gagal. Pilih file lalu coba kembali.');
+        }
+        if (!$file->isValid() || $file->hasMoved()) {
+            throw new \InvalidArgumentException('File gambar tidak valid atau sudah dipindahkan. Pilih ulang gambarnya.');
+        }
+        if ($file->getSize() > $this->articleHeaderUploadLimitBytes()) {
+            throw new \InvalidArgumentException('Ukuran gambar melebihi batas saat ini (' . round($this->articleHeaderUploadLimitBytes() / 1048576, 1) . ' MB).');
+        }
+
+        $bytes = @file_get_contents($file->getTempName());
+        if (!is_string($bytes) || $bytes === '') {
+            throw new \RuntimeException('Temporary article image could not be read.');
+        }
+
+        return ArticleImageProcessor::toWebp($bytes);
+    }
+
+    private function articleHeaderUploadLimitBytes(): int
+    {
+        $value = trim((string) ini_get('upload_max_filesize'));
+        $unit = strtolower(substr($value, -1));
+        $factor = match ($unit) {
+            'g' => 1024 ** 3,
+            'm' => 1024 ** 2,
+            'k' => 1024,
+            default => 1,
+        };
+        $phpLimit = $value === '' || $value === '-1' ? PHP_INT_MAX : (int) ((float) $value * $factor);
+
+        return max(1, min(ArticleImageProcessor::MAX_SOURCE_BYTES, $phpLimit));
+    }
+
+    private function articleRequestExceedsPostLimit(): bool
+    {
+        $length = (int) $this->request->getServer('CONTENT_LENGTH');
+        $value = trim((string) ini_get('post_max_size'));
+        if ($length <= 0 || $value === '' || $value === '0') return false;
+
+        $unit = strtolower(substr($value, -1));
+        $factor = match ($unit) {
+            'g' => 1024 ** 3,
+            'm' => 1024 ** 2,
+            'k' => 1024,
+            default => 1,
+        };
+        $limit = (float) $value * $factor;
+
+        return $limit > 0 && $length > $limit;
+    }
+
     public function actionDeleteArticle($id)
     {
         $artikel = $this->artikelModel->getArtikel($id);
@@ -1270,7 +1354,7 @@ class Pages extends BaseController
     }
     private function isiGambarArtikel()
     {
-        $artikel = $this->artikelModel->findAll();
+        $artikel = $this->artikelModel->select('id')->findAll();
         foreach ($artikel as $a) {
             $this->gambarArtikelModel->insert(['id' => $a['id']]);
         }
@@ -1281,7 +1365,7 @@ class Pages extends BaseController
         if (!service('throttler')->check('lunarea-article-comment-ip-' . hash('sha256', (string) $this->request->getIPAddress()), 5, 600)) {
             return redirect()->to('/article/' . rawurlencode((string) $judul_article))->with('msg', 'Komentar terlalu sering dikirim. Coba lagi beberapa saat.');
         }
-        $artikel = $this->artikelModel->where(['path' => $judul_article])->first();
+        $artikel = $this->artikelModel->select(ArtikelModel::PUBLIC_ARTICLE_FIELDS)->where(['path' => $judul_article])->first();
         if (!$artikel || ((string) session('role') !== '1' && (string) $artikel['waktu'] > ArtikelModel::publicationCutoff())) {
             return redirect()->to('/article')->with('msg', 'Artikel tidak ditemukan.');
         }
@@ -1298,7 +1382,7 @@ class Pages extends BaseController
     }
     public function delKomen($ind_komen, $judul_artikel)
     {
-        $artikel = $this->artikelModel->where(['path' => $judul_artikel])->first();
+        $artikel = $this->artikelModel->select(ArtikelModel::PUBLIC_ARTICLE_FIELDS)->where(['path' => $judul_artikel])->first();
         $komenCurr = json_decode((string)($artikel['komen'] ?? '[]'), true);
         if (!$artikel || !is_array($komenCurr) || !ctype_digit((string)$ind_komen) || !array_key_exists((int)$ind_komen, $komenCurr)) {
             return redirect()->to('/article/' . rawurlencode((string)$judul_artikel))->with('msg', 'Komentar tidak ditemukan.');
@@ -1309,7 +1393,7 @@ class Pages extends BaseController
     }
     public function editKomen($ind_komen, $judul_article)
     {
-        $artikel = $this->artikelModel->where(['path' => $judul_article])->first();
+        $artikel = $this->artikelModel->select(ArtikelModel::PUBLIC_ARTICLE_FIELDS)->where(['path' => $judul_article])->first();
         $komenCurr = json_decode((string)($artikel['komen'] ?? '[]'), true);
         $nama = trim((string)$this->request->getPost('nama_edit'));
         $isi = trim((string)$this->request->getPost('isi_edit'));
@@ -1327,7 +1411,7 @@ class Pages extends BaseController
     {
         $email = strtolower(trim((string) $this->request->getPost('email')));
         $redirect = '/article/' . rawurlencode((string) $judul_article);
-        $artikel = $this->artikelModel->where(['path' => $judul_article])->first();
+        $artikel = $this->artikelModel->select(ArtikelModel::PUBLIC_ARTICLE_FIELDS)->where(['path' => $judul_article])->first();
         if (!$artikel || ((string) session('role') !== '1' && (string) $artikel['waktu'] > ArtikelModel::publicationCutoff())) {
             return redirect()->to('/article')->with('msg', 'Artikel tidak ditemukan.');
         }
@@ -7309,6 +7393,7 @@ class Pages extends BaseController
     public function contact()
     {
         $artikel = (new ArtikelModel())
+            ->select(ArtikelModel::PUBLIC_ARTICLE_FIELDS)
             ->where('waktu <=', ArtikelModel::publicationCutoff())
             ->orderBy('rand()')->limit(3)->findAll();
         $bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];

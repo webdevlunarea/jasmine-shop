@@ -6,6 +6,8 @@ use CodeIgniter\Model;
 
 class ArtikelModel extends Model
 {
+    public const PUBLIC_ARTICLE_FIELDS = 'id,id_count,judul,path,penulis,waktu,isi,kategori,suka,komen,bagikan,keywords';
+
     protected $table = 'artikel';
     protected $allowedFields = [
         'id',
@@ -60,6 +62,7 @@ class ArtikelModel extends Model
     public function getArtikel($id = false, bool $publishedOnly = false)
     {
         $this->onlyPublished($publishedOnly);
+        $this->select(self::PUBLIC_ARTICLE_FIELDS);
         if ($id == false) {
             return $this->orderBy('id', 'asc')->findAll();
         }
@@ -67,6 +70,7 @@ class ArtikelModel extends Model
     }
     public function getArtikelJudul($judul = false, bool $publishedOnly = false)
     {
+        $this->select(self::PUBLIC_ARTICLE_FIELDS);
         if ($judul == false) {
             $this->onlyPublished($publishedOnly);
             return $this->orderBy('id', 'desc')->findAll();
@@ -77,9 +81,11 @@ class ArtikelModel extends Model
             return null;
         }
         $prevModel = new self($this->db);
+        $prevModel->select(self::PUBLIC_ARTICLE_FIELDS);
         $prevModel->onlyPublished($publishedOnly);
         $prev = $prevModel->where('id_count <', $cur['id_count'])->orderBy('id_count', 'desc')->first();
         $nextModel = new self($this->db);
+        $nextModel->select(self::PUBLIC_ARTICLE_FIELDS);
         $nextModel->onlyPublished($publishedOnly);
         $next = $nextModel->where('id_count >', $cur['id_count'])->orderBy('id_count', 'asc')->first();
         return [
@@ -90,6 +96,7 @@ class ArtikelModel extends Model
     }
     public function getArtikelKategori($kategori = false, bool $publishedOnly = false)
     {
+        $this->select(self::PUBLIC_ARTICLE_FIELDS);
         $this->onlyPublished($publishedOnly);
         if ($kategori == false) {
             return $this->orderBy('id', 'asc')->findAll();

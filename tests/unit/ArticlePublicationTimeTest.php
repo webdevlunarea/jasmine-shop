@@ -38,18 +38,21 @@ final class ArticlePublicationTimeTest extends CIUnitTestCase
         ], false);
 
         try {
-            $db->query('CREATE TABLE artikel (id TEXT PRIMARY KEY, id_count INTEGER, path TEXT, waktu TEXT, kategori TEXT)');
+            $db->query('CREATE TABLE artikel (id TEXT PRIMARY KEY, id_count INTEGER, judul TEXT, path TEXT, penulis TEXT, waktu TEXT, isi TEXT, kategori TEXT, header BLOB, suka INTEGER, komen TEXT, bagikan INTEGER, keywords TEXT)');
             $cutoff = new DateTimeImmutable(ArtikelModel::publicationCutoff(), new DateTimeZone('Asia/Jakarta'));
             $db->table('artikel')->insertBatch([
-                ['id' => 'PAST', 'id_count' => 1, 'path' => 'already-live', 'waktu' => $cutoff->modify('-1 minute')->format('Y-m-d H:i:s'), 'kategori' => 'tips'],
-                ['id' => 'FUTURE', 'id_count' => 2, 'path' => 'not-yet-live', 'waktu' => $cutoff->modify('+1 hour')->format('Y-m-d H:i:s'), 'kategori' => 'tips'],
+                ['id' => 'PAST', 'id_count' => 1, 'judul' => 'Past', 'path' => 'already-live', 'penulis' => 'Tester', 'waktu' => $cutoff->modify('-1 minute')->format('Y-m-d H:i:s'), 'isi' => 'body', 'kategori' => 'tips', 'header' => str_repeat('x', 1024 * 1024), 'suka' => 0, 'komen' => '[]', 'bagikan' => 0, 'keywords' => ''],
+                ['id' => 'FUTURE', 'id_count' => 2, 'judul' => 'Future', 'path' => 'not-yet-live', 'penulis' => 'Tester', 'waktu' => $cutoff->modify('+1 hour')->format('Y-m-d H:i:s'), 'isi' => 'body', 'kategori' => 'tips', 'header' => str_repeat('y', 1024 * 1024), 'suka' => 0, 'komen' => '[]', 'bagikan' => 0, 'keywords' => ''],
             ]);
 
             $publicModel = new ArtikelModel($db);
             $publicRows = $publicModel->getArtikel(false, true);
             $this->assertSame(['PAST'], array_column($publicRows, 'id'));
+            $this->assertArrayNotHasKey('header', $publicRows[0]);
             $this->assertNull((new ArtikelModel($db))->getArtikelJudul('not-yet-live', true));
-            $this->assertSame('FUTURE', (new ArtikelModel($db))->getArtikelJudul('not-yet-live')['cur']['id']);
+            $adminArticle = (new ArtikelModel($db))->getArtikelJudul('not-yet-live');
+            $this->assertSame('FUTURE', $adminArticle['cur']['id']);
+            $this->assertArrayNotHasKey('header', $adminArticle['cur']);
             $this->assertCount(1, (new ArtikelModel($db))->getArtikelKategori('tips', true));
         } finally {
             $db->close();

@@ -181,6 +181,7 @@ class GambarController extends BaseController
     public function tampilGambarArtikel($idArtikel, $urutan = false)
     {
         $articleQuery = new ArtikelModel();
+        $articleQuery->select($urutan ? 'id,waktu' : 'id,waktu,header');
         if ((string) session('role') !== '1') {
             $articleQuery->where('waktu <=', ArtikelModel::publicationCutoff());
         }
@@ -202,8 +203,15 @@ class GambarController extends BaseController
         if (!is_string($gambarSelected) || $gambarSelected === '') {
             return $this->response->setStatusCode(404)->setHeader('Cache-Control', 'no-store')->setBody('');
         }
+        $imageInfo = @getimagesizefromstring($gambarSelected);
+        $mime = is_array($imageInfo) && in_array($imageInfo['mime'] ?? '', ['image/jpeg', 'image/png', 'image/webp'], true)
+            ? $imageInfo['mime']
+            : null;
+        if ($mime === null) {
+            return $this->response->setStatusCode(404)->setHeader('Cache-Control', 'no-store')->setBody('');
+        }
         return $this->response
-            ->setHeader('Content-Type', 'image/webp')
+            ->setHeader('Content-Type', $mime)
             ->setHeader('X-Content-Type-Options', 'nosniff')
             ->setHeader('Cache-Control', 'public, max-age=300')
             ->setBody($gambarSelected);

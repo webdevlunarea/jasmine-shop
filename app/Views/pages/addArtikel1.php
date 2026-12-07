@@ -11,6 +11,10 @@
         <div class="container">
             <?= view('partials/admin_page_heading', ['adminHeadingTitle'=>'Tambah artikel', 'adminHeadingGroup'=>'Promosi & konten', 'adminHeadingDescription'=>'Tulis judul, isi, dan gambar artikel website.', 'adminHeadingActions'=>[['label'=>'Kembali', 'href'=>'/article', 'icon'=>'arrow_back', 'primary'=>false, 'external'=>false]]], ['saveData'=>false]); ?>
 
+            <?php if ($message = session()->getFlashdata('msg')): ?>
+                <div class="alert alert-info" role="status"><?= esc($message); ?></div>
+            <?php endif; ?>
+
 
             <?= csrf_field(); ?>
             <div>
@@ -66,7 +70,8 @@
                         <tr>
                             <td>Gambar Header</td>
                             <td>
-                                <div class="baris"><input type="file" class="form-control" name="header" required>
+                                <div class="baris"><input type="file" class="form-control" name="header" accept="image/jpeg,image/png,image/webp" required>
+                                    <small class="form-text">JPG, PNG, atau WebP. Batas saat ini <?= esc((string) ($maxHeaderUploadMb ?? 2)); ?> MB; gambar akan dikonversi dan dioptimalkan otomatis.</small>
                                 </div>
                             </td>
                         </tr>
