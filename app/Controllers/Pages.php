@@ -1080,21 +1080,28 @@ class Pages extends BaseController
     public function actionAddArticle()
     {
         if ($this->articleRequestExceedsPostLimit()) {
-            session()->setFlashdata('msg', 'Ukuran total formulir melewati batas server. Kecilkan gambar header atau isi artikel lalu kirim kembali.');
+            session()->setFlashdata('msg', 'Artikel dan Gambar Header yang dipilih terlalu besar untuk dikirim sekaligus. Kurangi ukuran gambar atau pendekkan Isi Artikel, lalu coba simpan kembali.');
             return redirect()->back()->withInput();
         }
 
         $judul = $this->request->getVar('judul');
         $penulis = $this->request->getVar('penulis');
-        $kategori = $this->request->getVar('kategori');
+        $jenisArtikel = $this->request->getVar('kategori');
         $kategoriBarang = $this->request->getVar('kategori-barang');
-        $kategori = $kategoriBarang . ',' . $kategori;
-        $waktu = ArtikelModel::normalizePublicationTime((string) $this->request->getVar('waktu'));
+        $rawWaktu = $this->request->getVar('waktu');
+        $waktu = ArtikelModel::normalizePublicationTime(is_scalar($rawWaktu) ? (string) $rawWaktu : '');
         $headerFile = $this->request->getFile('header');
         $isi = $this->request->getVar('isi');
 
+        $missingField = $this->articleMissingFieldMessage($judul, $penulis, $kategoriBarang, $jenisArtikel, $isi);
+        if ($missingField !== null) {
+            session()->setFlashdata('msg', $missingField);
+            return redirect()->back()->withInput();
+        }
+        $kategori = (string) $kategoriBarang . ',' . (string) $jenisArtikel;
+
         if ($waktu === null) {
-            session()->setFlashdata('msg', 'Tanggal dan waktu publikasi tidak valid. Periksa kembali jadwal artikel.');
+            session()->setFlashdata('msg', 'Jadwal Publikasi belum benar. Pilih kembali tanggal dan jam publikasi.');
             return redirect()->back()->withInput();
         }
 
@@ -1104,8 +1111,9 @@ class Pages extends BaseController
             session()->setFlashdata('msg', $e->getMessage());
             return redirect()->back()->withInput();
         } catch (\Throwable $e) {
-            log_message('error', 'Pemrosesan header artikel gagal: {message}', ['message' => $e->getMessage()]);
-            session()->setFlashdata('msg', 'Gambar header gagal diproses. Coba gambar JPG, PNG, atau WebP yang lebih kecil.');
+            $reference = $this->articleFeedbackReference();
+            log_message('error', 'Pemrosesan header artikel gagal [{reference}]: {message}', ['reference' => $reference, 'message' => $e->getMessage()]);
+            session()->setFlashdata('msg', 'Gambar Header belum bisa disiapkan. Coba pilih gambar JPG, PNG, atau WebP yang lebih kecil. Jika masih gagal, sampaikan Kode Bantuan ' . $reference . ' kepada tim teknis.');
             return redirect()->back()->withInput();
         }
 
@@ -1164,11 +1172,13 @@ class Pages extends BaseController
             $db->transCommit();
         } catch (\Throwable $e) {
             $db->transRollback();
-            log_message('error', 'Tambah artikel gagal ({id}): {message}', [
+            $reference = $this->articleFeedbackReference();
+            log_message('error', 'Tambah artikel gagal [{reference}] ({id}): {message}', [
+                'reference' => $reference,
                 'id' => $id,
                 'message' => $e->getMessage(),
             ]);
-            session()->setFlashdata('msg', 'Artikel belum tersimpan. Periksa isian dan gambar header, lalu coba lagi.');
+            session()->setFlashdata('msg', 'Data artikel sudah diterima, tetapi belum berhasil disimpan. Coba simpan kembali. Jika masih gagal, sampaikan Kode Bantuan ' . $reference . ' kepada tim teknis.');
             return redirect()->back()->withInput();
         }
 
@@ -1209,21 +1219,28 @@ class Pages extends BaseController
     public function actionEditArticle($id)
     {
         if ($this->articleRequestExceedsPostLimit()) {
-            session()->setFlashdata('msg', 'Ukuran total formulir melewati batas server. Kecilkan gambar header atau isi artikel lalu kirim kembali.');
+            session()->setFlashdata('msg', 'Artikel dan Gambar Header yang dipilih terlalu besar untuk dikirim sekaligus. Kurangi ukuran gambar atau pendekkan Isi Artikel, lalu coba simpan kembali.');
             return redirect()->back()->withInput();
         }
 
         $judul = $this->request->getVar('judul');
         $penulis = $this->request->getVar('penulis');
-        $kategori = $this->request->getVar('kategori');
+        $jenisArtikel = $this->request->getVar('kategori');
         $kategoriBarang = $this->request->getVar('kategori-barang');
-        $kategori = $kategoriBarang . ',' . $kategori;
-        $waktu = ArtikelModel::normalizePublicationTime((string) $this->request->getVar('waktu'));
+        $rawWaktu = $this->request->getVar('waktu');
+        $waktu = ArtikelModel::normalizePublicationTime(is_scalar($rawWaktu) ? (string) $rawWaktu : '');
         $isi = $this->request->getVar('isi');
         $header = $this->request->getFile('header');
 
+        $missingField = $this->articleMissingFieldMessage($judul, $penulis, $kategoriBarang, $jenisArtikel, $isi);
+        if ($missingField !== null) {
+            session()->setFlashdata('msg', $missingField);
+            return redirect()->back()->withInput();
+        }
+        $kategori = (string) $kategoriBarang . ',' . (string) $jenisArtikel;
+
         if ($waktu === null) {
-            session()->setFlashdata('msg', 'Tanggal dan waktu publikasi tidak valid. Periksa kembali jadwal artikel.');
+            session()->setFlashdata('msg', 'Jadwal Publikasi belum benar. Pilih kembali tanggal dan jam publikasi.');
             return redirect()->back()->withInput();
         }
 
@@ -1248,8 +1265,9 @@ class Pages extends BaseController
                 session()->setFlashdata('msg', $e->getMessage());
                 return redirect()->back()->withInput();
             } catch (\Throwable $e) {
-                log_message('error', 'Pemrosesan header edit artikel gagal ({id}): {message}', ['id' => $id, 'message' => $e->getMessage()]);
-                session()->setFlashdata('msg', 'Gambar header gagal diproses. Coba gambar JPG, PNG, atau WebP yang lebih kecil.');
+                $reference = $this->articleFeedbackReference();
+                log_message('error', 'Pemrosesan header edit artikel gagal [{reference}] ({id}): {message}', ['reference' => $reference, 'id' => $id, 'message' => $e->getMessage()]);
+                session()->setFlashdata('msg', 'Gambar Header belum bisa disiapkan. Coba pilih gambar JPG, PNG, atau WebP yang lebih kecil. Jika masih gagal, sampaikan Kode Bantuan ' . $reference . ' kepada tim teknis.');
                 return redirect()->back()->withInput();
             }
         }
@@ -1259,8 +1277,9 @@ class Pages extends BaseController
                 throw new \RuntimeException('Database rejected the article update.');
             }
         } catch (\Throwable $e) {
-            log_message('error', 'Edit artikel gagal ({id}): {message}', ['id' => $id, 'message' => $e->getMessage()]);
-            session()->setFlashdata('msg', 'Artikel belum tersimpan. Periksa isian dan gambar header, lalu coba lagi.');
+            $reference = $this->articleFeedbackReference();
+            log_message('error', 'Edit artikel gagal [{reference}] ({id}): {message}', ['reference' => $reference, 'id' => $id, 'message' => $e->getMessage()]);
+            session()->setFlashdata('msg', 'Perubahan artikel sudah diterima, tetapi belum berhasil disimpan. Coba simpan kembali. Jika masih gagal, sampaikan Kode Bantuan ' . $reference . ' kepada tim teknis.');
             return redirect()->back()->withInput();
         }
 
@@ -1281,22 +1300,22 @@ class Pages extends BaseController
         $error = $file->getError();
         if ($error !== UPLOAD_ERR_OK) {
             $messages = [
-                UPLOAD_ERR_INI_SIZE => 'Gambar melewati batas upload PHP server. Pilih file lebih kecil atau minta admin server menaikkan batas upload.',
-                UPLOAD_ERR_FORM_SIZE => 'Ukuran gambar melewati batas formulir.',
-                UPLOAD_ERR_PARTIAL => 'Upload gambar terputus. Pilih file lalu coba kembali.',
-                UPLOAD_ERR_NO_TMP_DIR => 'Folder sementara upload tidak tersedia di server.',
-                UPLOAD_ERR_CANT_WRITE => 'Server gagal menulis file upload. Periksa ruang disk dan izin folder sementara.',
-                UPLOAD_ERR_EXTENSION => 'Ekstensi PHP menghentikan upload gambar.',
-                UPLOAD_ERR_NO_FILE => 'Pilih gambar header sebelum menyimpan artikel.',
+                UPLOAD_ERR_INI_SIZE => 'Gambar Header terlalu besar. Pilih gambar yang lebih kecil (maksimum ' . round($this->articleHeaderUploadLimitBytes() / 1048576, 1) . ' MB).',
+                UPLOAD_ERR_FORM_SIZE => 'Gambar Header terlalu besar. Pilih gambar yang lebih kecil.',
+                UPLOAD_ERR_PARTIAL => 'Gambar Header belum terkirim utuh. Pilih ulang gambarnya lalu coba simpan kembali.',
+                UPLOAD_ERR_NO_TMP_DIR => 'Gambar Header belum dapat disimpan. Coba lagi beberapa saat; jika masih gagal, hubungi tim teknis.',
+                UPLOAD_ERR_CANT_WRITE => 'Gambar Header belum dapat disimpan. Coba lagi beberapa saat; jika masih gagal, hubungi tim teknis.',
+                UPLOAD_ERR_EXTENSION => 'Gambar Header belum dapat diproses. Coba pilih JPG, PNG, atau WebP.',
+                UPLOAD_ERR_NO_FILE => 'Kolom Gambar Header belum dipilih. Pilih gambar lalu simpan kembali.',
             ];
             log_message('error', 'Upload header artikel gagal dengan kode PHP {code}', ['code' => $error]);
             throw new \InvalidArgumentException($messages[$error] ?? 'Upload gambar gagal. Pilih file lalu coba kembali.');
         }
         if (!$file->isValid() || $file->hasMoved()) {
-            throw new \InvalidArgumentException('File gambar tidak valid atau sudah dipindahkan. Pilih ulang gambarnya.');
+            throw new \InvalidArgumentException('File Gambar Header rusak atau tidak terbaca. Pilih ulang dalam format JPG, PNG, atau WebP.');
         }
         if ($file->getSize() > $this->articleHeaderUploadLimitBytes()) {
-            throw new \InvalidArgumentException('Ukuran gambar melebihi batas saat ini (' . round($this->articleHeaderUploadLimitBytes() / 1048576, 1) . ' MB).');
+            throw new \InvalidArgumentException('Gambar Header terlalu besar. Ukuran maksimum yang bisa dipilih adalah ' . round($this->articleHeaderUploadLimitBytes() / 1048576, 1) . ' MB.');
         }
 
         $bytes = @file_get_contents($file->getTempName());
@@ -1305,6 +1324,40 @@ class Pages extends BaseController
         }
 
         return ArticleImageProcessor::toWebp($bytes);
+    }
+
+    private function articleMissingFieldMessage($judul, $penulis, $kategoriBarang, $kategori, $isi): ?string
+    {
+        $titleValue = is_scalar($judul) ? (string) $judul : '';
+        if (ArtikelModel::slugifyTitle($titleValue) === '') {
+            return 'Kolom Judul perlu memuat setidaknya satu huruf atau angka agar artikel punya alamat yang bisa dibuka.';
+        }
+
+        foreach ([
+            'Judul' => $judul,
+            'Penulis' => $penulis,
+            'Kategori Produk' => $kategoriBarang,
+            'Jenis Artikel' => $kategori,
+            'Isi Artikel' => $isi,
+        ] as $label => $value) {
+            if (!is_scalar($value) || trim((string) $value) === '') {
+                return 'Kolom ' . $label . ' belum diisi. Lengkapi kolom tersebut lalu simpan kembali.';
+            }
+        }
+
+        if (!in_array($kategoriBarang, ['lemari dewasa', 'lemari anak', 'lemari hias', 'meja rias', 'meja belajar', 'meja tv', 'meja tulis', 'meja komputer', 'rak sepatu', 'rak besi', 'rak serbaguna', 'kursi'], true)) {
+            return 'Pilih Kategori Produk dari daftar yang tersedia.';
+        }
+        if (!in_array($kategori, ['edukasi', 'tips & trik', 'rekomendasi', 'plus minus'], true)) {
+            return 'Pilih Jenis Artikel dari daftar yang tersedia.';
+        }
+
+        return null;
+    }
+
+    private function articleFeedbackReference(): string
+    {
+        return strtoupper(bin2hex(random_bytes(3)));
     }
 
     private function articleHeaderUploadLimitBytes(): int
@@ -8803,8 +8856,9 @@ class Pages extends BaseController
             if ($db) $db->transRollback();
             // Only new generated paths from this request are cleaned; saved images remain intact.
             foreach ($created as $path) if (is_file($path)) @unlink($path);
-            $message = $error instanceof \DomainException ? $error->getMessage() : 'Penyimpanan gambar gagal. Periksa izin folder upload dan log server.';
-            if (!($error instanceof \DomainException)) log_message('error', 'Admin category media save failed: {type}', ['type'=>get_class($error)]);
+            $message = $error instanceof \DomainException
+                ? $error->getMessage()
+                : \App\Services\AdminFeedback::failure('Penyimpanan gambar kategori', $error, 'Gambar kategori belum tersimpan. Coba pilih ulang gambar lalu simpan kembali.');
             return redirect()->to('/categoryimagesadmin')->with('msg', $message.' Belum ada perubahan disimpan. Pilih ulang file.');
         }
     }
@@ -9033,8 +9087,8 @@ class Pages extends BaseController
         } catch (\DomainException $error) {
             return redirect()->to('/editproduct/'.rawurlencode((string)$id))->with('msg', $error->getMessage().' Perubahan belum disimpan.');
         } catch (\Throwable $error) {
-            log_message('error', 'Admin product media save failed for {product}; type {type}', ['product'=>(string)$id, 'type'=>get_class($error)]);
-            return redirect()->to('/editproduct/'.rawurlencode((string)$id))->with('msg', 'Penyimpanan gambar gagal. Periksa log server dan batas upload sebelum mencoba lagi.');
+            $message = \App\Services\AdminFeedback::failure('Penyimpanan foto dan konten produk', $error, 'Perubahan foto atau informasi produk belum tersimpan. Periksa pilihan foto, lalu coba simpan kembali.');
+            return redirect()->to('/editproduct/'.rawurlencode((string)$id))->with('msg', $message);
         }
     }
 
@@ -9110,7 +9164,12 @@ class Pages extends BaseController
             'produk-1-kuantitas' => ['rules' => 'required'],
             'produk-1-harga' => ['rules' => 'required'],
         ])) {
-            session()->setFlashdata('msg', 'Ada data yang belum terisi');
+            $message = \App\Services\AdminFeedback::firstMissingField(\Config\Services::validation()->getErrors(), [
+                'tanggal' => 'Tanggal Invoice', 'id' => 'Nomor Invoice', 'nama' => 'Nama Pelanggan',
+                'alamat' => 'Alamat', 'produk-1-nama' => 'Nama Produk',
+                'produk-1-kuantitas' => 'Jumlah Produk', 'produk-1-harga' => 'Harga Produk',
+            ]) ?? 'Periksa kembali data Invoice sebelum menyimpan.';
+            session()->setFlashdata('msg', $message);
             return redirect()->to('/addinvoiceadmin')->withInput();
         }
 
@@ -9262,7 +9321,7 @@ class Pages extends BaseController
             $dailyTraffic = [];
             $topPages = [];
             $recentVisits = [];
-            $error = 'Data traffic belum bisa dibaca. Pastikan tabel tracking sudah tersedia.';
+            $error = \App\Services\AdminFeedback::failure('Pembacaan laporan kunjungan', $e, 'Laporan kunjungan belum dapat ditampilkan. Coba muat ulang halaman.');
         }
 
         $range = (new \DateTimeImmutable($fromDate))->diff(new \DateTimeImmutable($toDate))->days + 1;
@@ -9327,8 +9386,8 @@ class Pages extends BaseController
                 ['title' => 'Kunjungan', 'rows' => $visitRows, 'widths' => [24, 22, 64, 20], 'headerRows' => [4], 'numericColumns' => [4], 'filterHeaderRow' => 4],
             ]);
         } catch (\Throwable $e) {
-            log_message('error', 'Traffic Excel export failed: {message}', ['message' => $e->getMessage()]);
-            return $this->response->setStatusCode(500)->setBody('File Excel belum dapat dibuat. Pastikan ekstensi ZIP PHP tersedia.');
+            $message = \App\Services\AdminFeedback::failure('Pembuatan file laporan kunjungan', $e, 'File laporan belum dapat dibuat. Coba kembali beberapa saat lagi.');
+            return $this->response->setStatusCode(500)->setBody(esc($message));
         }
 
         $filename = 'lunarea-traffic-' . $fromDate . '-sampai-' . $toDate . '.xlsx';
@@ -9525,8 +9584,10 @@ class Pages extends BaseController
             if ($saved === false) throw new \RuntimeException('Banner insert failed');
             return redirect()->to('/listbanner')->with('msg', 'Banner berhasil ditambahkan.');
         } catch (\Throwable $error) {
-            if (!($error instanceof \DomainException)) log_message('error', 'Admin banner insert failed: {type}', ['type'=>get_class($error)]);
-            return redirect()->to('/addbanner')->withInput()->with('msg', $error instanceof \DomainException ? $error->getMessage() : 'Penyimpanan banner gagal. Periksa log server.');
+            $message = $error instanceof \DomainException
+                ? $error->getMessage()
+                : \App\Services\AdminFeedback::failure('Penyimpanan banner', $error, 'Banner belum tersimpan. Periksa judul dan gambar, lalu coba lagi.');
+            return redirect()->to('/addbanner')->withInput()->with('msg', $message);
         }
     }
     public function editBanner($id)
@@ -9650,7 +9711,10 @@ class Pages extends BaseController
             'nominal' => ['rules' => 'required'],
             'keterangan' => ['rules' => 'required'],
         ])) {
-            session()->setFlashdata('msg', 'Ada data yang belum diisi');
+            $message = \App\Services\AdminFeedback::firstMissingField(\Config\Services::validation()->getErrors(), [
+                'nama' => 'Nama Voucher', 'nominal' => 'Nilai Voucher', 'keterangan' => 'Keterangan Voucher',
+            ]) ?? 'Periksa kembali Nama Voucher, Nilai Voucher, dan Keterangan Voucher.';
+            session()->setFlashdata('msg', $message);
             return redirect()->to('/addvoucher')->withInput();
         }
 
@@ -9661,7 +9725,7 @@ class Pages extends BaseController
         $durasiVoucher = $this->request->getVar('durasi');
         $durasiPoin = $this->request->getVar('durasi-poin');
         $keterangan = $this->request->getVar('keterangan');
-        $email = explode('&', $this->request->getVar('email'));
+        $email = explode('&', (string) $this->request->getVar('email'));
         $setRedeemCode = $this->request->getVar('set-redeem');
         $allUserVoucher = $this->request->getVar('set-all-user-voucher');
         $autoClaimed = $this->request->getVar('auto-claimed');
@@ -9678,30 +9742,30 @@ class Pages extends BaseController
 
         if ($jadwal1) {
             if (!$jadwal2) {
-                session()->setFlashdata('msg', 'Jadwal akhir belum di set');
+                session()->setFlashdata('msg', 'Jadwal akhir belum dipilih. Pilih tanggal berakhirnya voucher.');
                 return redirect()->to('/addvoucher')->withInput();
             }
         }
         if ($jadwal2) {
             if (!$jadwal1) {
-                session()->setFlashdata('msg', 'Jadwal awal belum di set');
+                session()->setFlashdata('msg', 'Jadwal awal belum dipilih. Pilih tanggal mulai berlakunya voucher.');
                 return redirect()->to('/addvoucher')->withInput();
             }
         }
         if (strtotime($jadwal1) > strtotime($jadwal2)) {
-            session()->setFlashdata('msg', 'Jadwal harus dari kecil ke besar');
+            session()->setFlashdata('msg', 'Tanggal akhir harus sama dengan atau lebih akhir dari tanggal mulai.');
             return redirect()->to('/addvoucher')->withInput();
         }
 
         if ($broadcast) {
             if (!$posterEmail || !$isiEmail) {
-                session()->setFlashdata('msg', 'Poster atau isi email belum di isi');
+                session()->setFlashdata('msg', 'Kampanye email memerlukan Gambar Email dan Isi Email. Lengkapi keduanya atau matikan pilihan kirim email.');
                 return redirect()->to('/addvoucher')->withInput();
             }
         }
 
         if (!$this->request->getVar('email') && !$allUserVoucher) {
-            session()->setFlashdata('msg', 'Email customer belum diisi');
+            session()->setFlashdata('msg', 'Pilih penerima voucher atau aktifkan pilihan untuk semua pelanggan.');
             return redirect()->to('/addvoucher')->withInput();
         }
 
@@ -9854,8 +9918,11 @@ class Pages extends BaseController
             'nominal' => ['rules' => 'required'],
             'keterangan' => ['rules' => 'required'],
         ])) {
-            session()->setFlashdata('msg', 'Ada data yang belum diisi');
-            return redirect()->to('/addvoucher')->withInput();
+            $message = \App\Services\AdminFeedback::firstMissingField(\Config\Services::validation()->getErrors(), [
+                'nama' => 'Nama Voucher', 'nominal' => 'Nilai Voucher', 'keterangan' => 'Keterangan Voucher',
+            ]) ?? 'Periksa kembali Nama Voucher, Nilai Voucher, dan Keterangan Voucher.';
+            session()->setFlashdata('msg', $message);
+            return redirect()->to('/editvoucher/' . rawurlencode((string) $id_voucher))->withInput();
         }
 
         $nama = $this->request->getVar('nama');
@@ -9865,7 +9932,7 @@ class Pages extends BaseController
         $durasiVoucher = $this->request->getVar('durasi');
         $durasiPoin = $this->request->getVar('durasi-poin');
         $keterangan = $this->request->getVar('keterangan');
-        $email = explode('&', $this->request->getVar('email'));
+        $email = explode('&', (string) $this->request->getVar('email'));
         $setRedeemCode = $this->request->getVar('set-redeem');
         $allUserVoucher = $this->request->getVar('set-all-user-voucher');
         $autoClaimed = $this->request->getVar('auto-claimed');
@@ -9882,24 +9949,24 @@ class Pages extends BaseController
 
         if ($jadwal1) {
             if (!$jadwal2) {
-                session()->setFlashdata('msg', 'Jadwal akhir belum di set');
-                return redirect()->to('/addvoucher')->withInput();
+                session()->setFlashdata('msg', 'Jadwal akhir belum dipilih. Pilih tanggal berakhirnya voucher.');
+                return redirect()->to('/editvoucher/' . rawurlencode((string) $id_voucher))->withInput();
             }
         }
         if ($jadwal2) {
             if (!$jadwal1) {
-                session()->setFlashdata('msg', 'Jadwal awal belum di set');
-                return redirect()->to('/addvoucher')->withInput();
+                session()->setFlashdata('msg', 'Jadwal awal belum dipilih. Pilih tanggal mulai berlakunya voucher.');
+                return redirect()->to('/editvoucher/' . rawurlencode((string) $id_voucher))->withInput();
             }
         }
         if (strtotime($jadwal1) > strtotime($jadwal2)) {
-            session()->setFlashdata('msg', 'Jadwal harus dari kecil ke besar');
-            return redirect()->to('/addvoucher')->withInput();
+            session()->setFlashdata('msg', 'Tanggal akhir harus sama dengan atau lebih akhir dari tanggal mulai.');
+            return redirect()->to('/editvoucher/' . rawurlencode((string) $id_voucher))->withInput();
         }
 
         if (!$this->request->getVar('email') && !$allUserVoucher) {
-            session()->setFlashdata('msg', 'Email customer belum diisi');
-            return redirect()->to('/addvoucher')->withInput();
+            session()->setFlashdata('msg', 'Pilih penerima voucher atau aktifkan pilihan untuk semua pelanggan.');
+            return redirect()->to('/editvoucher/' . rawurlencode((string) $id_voucher))->withInput();
         }
 
         $code = [];
@@ -10062,13 +10129,18 @@ class Pages extends BaseController
             $isCooldown = $error->getMessage() === 'GLOBAL_MARKETING_COOLDOWN';
             $dailyLimit = $error->getMessage() === 'GLOBAL_MARKETING_DAILY_LIMIT';
             $invalidAudience = $error->getMessage() === 'INVALID_MARKETING_AUDIENCE';
-            if (!$isDuplicate && !$isCooldown) log_message('error', 'Voucher email broadcast queue failed: ' . get_class($error));
-            return redirect()->to('/listvoucher')->with('msg', $isDuplicate
-                ? 'Broadcast voucher ini sudah pernah dijadwalkan; pengiriman ulang dicegah agar tidak terkirim ganda.'
-                : ($invalidAudience ? 'Pilihan penerima tidak valid. Muat ulang halaman lalu coba kembali.'
-                : ($dailyLimit ? 'Batas kampanye promosi hari ini sudah tercapai. Coba lagi besok.'
-                : ($isCooldown ? 'Tunggu sebentar sebelum menjadwalkan kampanye promosi berikutnya.'
-                : 'Broadcast belum dapat dijadwalkan. Pastikan migration preferensi dan antrean sudah diterapkan.'))));
+            if ($isDuplicate) {
+                $message = 'Broadcast voucher ini sudah pernah dijadwalkan; pengiriman ulang dicegah agar tidak terkirim ganda.';
+            } elseif ($invalidAudience) {
+                $message = 'Pilihan penerima tidak valid. Muat ulang halaman lalu pilih penerima kembali.';
+            } elseif ($dailyLimit) {
+                $message = 'Batas kampanye promosi hari ini sudah tercapai. Coba lagi besok.';
+            } elseif ($isCooldown) {
+                $message = 'Tunggu sebentar sebelum menjadwalkan kampanye promosi berikutnya.';
+            } else {
+                $message = \App\Services\AdminFeedback::failure('Antrean email voucher', $error, 'Email voucher belum dapat dijadwalkan. Periksa pilihan penerima dan coba lagi.');
+            }
+            return redirect()->to('/listvoucher')->with('msg', $message);
         }
     }
     private function scheduleVoucher()

@@ -21,7 +21,7 @@ final class ArticlePostSizeFilter implements FilterInterface
         ]);
 
         return redirect()->to(site_url(ltrim($path, '/')))
-            ->with('msg', 'Ukuran total formulir melewati batas server (' . round($limit / 1048576, 1) . ' MB). Kecilkan gambar header atau isi artikel lalu kirim kembali.');
+            ->with('msg', 'Artikel dan Gambar Header yang dipilih terlalu besar untuk dikirim sekaligus. Kurangi ukuran gambar atau pendekkan Isi Artikel, lalu coba simpan kembali.');
     }
 
     public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)

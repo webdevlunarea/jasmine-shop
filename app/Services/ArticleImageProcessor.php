@@ -13,19 +13,19 @@ final class ArticleImageProcessor
     public static function toWebp(string $bytes): string
     {
         if ($bytes === '' || strlen($bytes) > self::MAX_SOURCE_BYTES) {
-            throw new \InvalidArgumentException('Ukuran gambar harus kurang dari 8 MB.');
+            throw new \InvalidArgumentException('Gambar Header terlalu besar. Ukuran maksimum adalah 8 MB.');
         }
 
         $info = @getimagesizefromstring($bytes);
         $allowed = ['image/jpeg', 'image/png', 'image/webp'];
         if (!is_array($info) || !in_array($info['mime'] ?? '', $allowed, true)) {
-            throw new \InvalidArgumentException('Gunakan gambar JPG, PNG, atau WebP yang valid.');
+            throw new \InvalidArgumentException('Format Gambar Header belum sesuai. Pilih file JPG, PNG, atau WebP.');
         }
 
         $width = (int) ($info[0] ?? 0);
         $height = (int) ($info[1] ?? 0);
         if ($width < 1 || $height < 1 || $width * $height > self::MAX_PIXELS) {
-            throw new \InvalidArgumentException('Resolusi gambar terlalu besar. Maksimal 20 megapiksel.');
+            throw new \InvalidArgumentException('Ukuran gambar terlalu besar untuk diproses. Pilih gambar dengan resolusi lebih kecil.');
         }
         if (!function_exists('imagewebp')) {
             throw new \RuntimeException('Konversi WebP tidak tersedia pada server.');
@@ -33,7 +33,7 @@ final class ArticleImageProcessor
 
         $source = @imagecreatefromstring($bytes);
         if ($source === false) {
-            throw new \InvalidArgumentException('File gambar rusak atau tidak dapat dibaca.');
+            throw new \InvalidArgumentException('File Gambar Header rusak atau tidak dapat dibaca. Pilih gambar lain.');
         }
 
         $scale = min(1, self::MAX_WIDTH / $width, self::MAX_HEIGHT / $height);
@@ -66,7 +66,7 @@ final class ArticleImageProcessor
         imagedestroy($target);
 
         if (!is_string($webp) || $webp === '' || strlen($webp) > self::MAX_WEBP_BYTES) {
-            throw new \RuntimeException('Gambar belum dapat diperkecil di bawah 2 MB. Gunakan gambar yang lebih ringan.');
+            throw new \RuntimeException('Gambar Header belum dapat diperkecil sesuai batas ukuran.');
         }
 
         return $webp;

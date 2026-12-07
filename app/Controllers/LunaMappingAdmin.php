@@ -146,7 +146,7 @@ class LunaMappingAdmin extends BaseController
             log_message('info', 'Admin menyimpan pemetaan MyLuna untuk produk {product}.', ['product'=>$id]);
             $message = 'Pasangan produk dan varian tersimpan. Stok Lunarea diselaraskan dari MyLuna; gambar, harga, ID, dan pesanan lama tetap utuh.';
         } catch (\DomainException $e) { $message = $e->getMessage(); }
-        catch (\Throwable $e) { log_message('error', 'Luna mapping save failed: ' . get_class($e)); $message = 'Pemetaan belum tersimpan. Muat ulang lalu coba kembali.'; }
+        catch (\Throwable $e) { $message = \App\Services\AdminFeedback::failure('Penyimpanan pasangan produk MyLuna', $e, 'Pasangan produk belum tersimpan. Periksa kembali pilihan produk dan variannya, lalu coba lagi.'); }
         finally {
             if ($db && $begun) $db->transRollback();
             if ($db && $locked) $db->query('SELECT RELEASE_LOCK(?)', [$lockName]);

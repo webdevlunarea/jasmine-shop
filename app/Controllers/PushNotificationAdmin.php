@@ -82,7 +82,8 @@ class PushNotificationAdmin extends BaseController
 
             $directory = FCPATH . 'uploads/push-broadcasts';
             if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
-                return $this->backBroadcast('Folder penyimpanan gambar notifikasi belum tersedia.');
+                $error = new \RuntimeException('Notification image storage directory unavailable.');
+                return $this->backBroadcast(\App\Services\AdminFeedback::failure('Penyimpanan gambar pengumuman', $error, 'Gambar pengumuman belum dapat disimpan. Coba lagi beberapa saat.'));
             }
             try {
                 $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$mime];
@@ -95,8 +96,7 @@ class PushNotificationAdmin extends BaseController
                     return $this->backBroadcast('Alamat situs harus menggunakan HTTPS untuk gambar notifikasi.');
                 }
             } catch (\Throwable $e) {
-                log_message('error', 'Admin push broadcast image upload failed: ' . get_class($e));
-                return $this->backBroadcast('Gambar notifikasi belum berhasil disimpan.');
+                return $this->backBroadcast(\App\Services\AdminFeedback::failure('Unggah gambar pengumuman', $e, 'Gambar pengumuman belum berhasil disimpan. Periksa format dan ukuran gambar, lalu coba lagi.'));
             }
         }
 
@@ -126,8 +126,7 @@ class PushNotificationAdmin extends BaseController
             if ($e->getMessage() === 'GLOBAL_MARKETING_DAILY_LIMIT') {
                 return $this->backBroadcast('Batas lima kampanye promosi hari ini sudah tercapai. Coba lagi besok.');
             }
-            log_message('error', 'Admin push broadcast enqueue failed: ' . get_class($e));
-            return $this->backBroadcast('Broadcast belum berhasil dijadwalkan. Periksa kesiapan tabel dan log server.');
+            return $this->backBroadcast(\App\Services\AdminFeedback::failure('Penjadwalan pengumuman aplikasi', $e, 'Pengumuman belum berhasil dijadwalkan. Periksa judul, isi, dan waktu kirimnya.'));
         }
     }
 
@@ -197,10 +196,9 @@ class PushNotificationAdmin extends BaseController
             if ($sent > 0) {
                 return $this->back("Notifikasi tes berhasil dikirim ke {$sent} perangkat." . ($failed ? " {$failed} perangkat lain gagal." : ''), $email);
             }
-            return $this->back('Notifikasi tes belum berhasil dikirim. Periksa konfigurasi Firebase dan log server.', $email);
+            return $this->back('Notifikasi tes belum terkirim ke perangkat mana pun. Pastikan akun memiliki perangkat Android aktif, lalu coba lagi.', $email);
         } catch (\Throwable $e) {
-            log_message('error', 'Admin push test request failed: ' . get_class($e));
-            return $this->back('Tes notifikasi belum dapat diproses. Periksa log server dan coba lagi nanti.', $email);
+            return $this->back(\App\Services\AdminFeedback::failure('Pengiriman tes notifikasi', $e, 'Tes notifikasi belum dapat dikirim. Periksa email akun dan pastikan perangkat Android sudah mengaktifkan notifikasi.'), $email);
         }
     }
 

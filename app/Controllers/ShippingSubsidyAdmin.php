@@ -35,8 +35,8 @@ class ShippingSubsidyAdmin extends BaseController
         } catch (\DomainException $e) {
             return redirect()->to('/shippingadmin')->withCookies()->with('msg', $e->getMessage())->withInput();
         } catch (\Throwable $e) {
-            log_message('error', 'Shipping subsidy settings failed: ' . get_class($e));
-            return redirect()->to('/shippingadmin')->withCookies()->with('msg', 'Pengaturan belum tersimpan. Muat ulang lalu coba lagi.')->withInput();
+            $message = \App\Services\AdminFeedback::failure('Pengaturan potongan ongkir', $e, 'Pengaturan potongan ongkir belum tersimpan. Periksa persentase, batas potongan, kurir, dan jadwalnya.');
+            return redirect()->to('/shippingadmin')->withCookies()->with('msg', $message)->withInput();
         }
     }
 }

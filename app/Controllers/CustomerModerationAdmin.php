@@ -47,7 +47,7 @@ class CustomerModerationAdmin extends BaseController
             return $this->back('Masukkan domain email yang valid, misalnya mail.example.');
         }
         $db = db_connect();
-        if (!$db->tableExists('customer_blocked_email_domains')) return $this->back('Jalankan migration domain email terlebih dahulu.');
+        if (!$db->tableExists('customer_blocked_email_domains')) return $this->back('Daftar pemblokiran email belum siap. Minta tim teknis menyiapkannya sebelum menambah domain.');
         $db->table('customer_blocked_email_domains')->ignore(true)->insert(['domain' => $domain, 'is_active' => 1, 'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s')]);
         return $this->back('Domain email berhasil ditambahkan ke daftar blokir.');
     }

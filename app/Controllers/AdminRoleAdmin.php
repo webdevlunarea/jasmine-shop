@@ -47,7 +47,7 @@ final class AdminRoleAdmin extends BaseController
         if (!$this->isDev()) return $this->response->setStatusCode(403)->setBody('Akses hanya untuk DEV.');
         $db = db_connect();
         if (!$db->tableExists('admin_roles') || !$db->tableExists('admin_role_permissions') || !$db->tableExists('admin_role_audit')) {
-            return $this->back('Tabel RBAC belum tersedia. Jalankan SQL setup RBAC terlebih dahulu.');
+            return $this->back('Pengaturan peran belum siap. Minta tim teknis menyiapkan fitur pengelolaan peran, lalu coba lagi.');
         }
 
         $labelInput = $this->request->getPost('label');
@@ -106,8 +106,7 @@ final class AdminRoleAdmin extends BaseController
             $db->transCommit();
         } catch (\Throwable $error) {
             $db->transRollback();
-            log_message('error', 'Admin custom role save failed: {type}', ['type' => get_class($error)]);
-            return $this->back('Peran belum tersimpan. Periksa kesiapan tabel RBAC lalu coba lagi.');
+            return $this->back(\App\Services\AdminFeedback::failure('Penyimpanan peran admin', $error, 'Peran belum tersimpan. Periksa nama peran dan pilihan izinnya, lalu coba lagi.'));
         }
 
         return $this->back($existingKey === '' ? 'Peran baru berhasil dibuat.' : 'Izin peran berhasil diperbarui. Admin terkait perlu login ulang agar izin baru aktif.');
@@ -118,7 +117,7 @@ final class AdminRoleAdmin extends BaseController
         if (!$this->isDev()) return $this->response->setStatusCode(403)->setBody('Akses hanya untuk DEV.');
         $db = db_connect();
         if (!$db->tableExists('admin_roles') || !$db->tableExists('admin_role_audit') || !$db->fieldExists('admin_role', 'user')) {
-            return $this->back('Tabel RBAC belum tersedia. Jalankan SQL setup RBAC terlebih dahulu.');
+            return $this->back('Pengaturan peran belum siap. Minta tim teknis menyiapkan fitur pengelolaan peran, lalu coba lagi.');
         }
         $emailInput = $this->request->getPost('email');
         $roleInput = $this->request->getPost('admin_role');
@@ -149,8 +148,7 @@ final class AdminRoleAdmin extends BaseController
             $db->transCommit();
         } catch (\Throwable $error) {
             $db->transRollback();
-            log_message('error', 'Admin role assignment failed: {type}', ['type' => get_class($error)]);
-            return $this->back('Peran admin belum berubah. Coba lagi setelah memeriksa tabel RBAC.');
+            return $this->back(\App\Services\AdminFeedback::failure('Perubahan peran admin', $error, 'Peran admin belum berubah. Periksa akun dan peran yang dipilih, lalu coba lagi.'));
         }
         return $this->back('Peran admin diperbarui. Admin tersebut perlu login ulang agar perubahan berlaku.');
     }

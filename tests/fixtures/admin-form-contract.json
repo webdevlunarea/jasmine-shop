@@ -440,7 +440,7 @@
       {
         "name": "judul",
         "type": "text",
-        "value": "",
+        "value": "[submitted value]",
         "min": "",
         "max": "",
         "step": "",
@@ -450,7 +450,7 @@
       {
         "name": "penulis",
         "type": "text",
-        "value": "",
+        "value": "[submitted value]",
         "min": "",
         "max": "",
         "step": "",
@@ -521,7 +521,7 @@
       {
         "name": "judul",
         "type": "text",
-        "value": "PHP_9a7cd3fe979d",
+        "value": "[submitted value]",
         "min": "",
         "max": "",
         "step": "",
@@ -531,7 +531,7 @@
       {
         "name": "penulis",
         "type": "text",
-        "value": "PHP_303797a3ec4d",
+        "value": "[submitted value]",
         "min": "",
         "max": "",
         "step": "",

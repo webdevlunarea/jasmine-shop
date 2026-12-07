@@ -37,8 +37,7 @@ class CustomerSuspensionAdmin extends BaseController
         } catch (\DomainException | \InvalidArgumentException $e) {
             return $this->back($e->getMessage());
         } catch (\Throwable $e) {
-            log_message('error', 'Admin suspend customer failed: ' . get_class($e));
-            return $this->back('Suspend belum dapat disimpan. Periksa tabel database dan coba lagi.');
+            return $this->back(\App\Services\AdminFeedback::failure('Penangguhan akun pelanggan', $e, 'Penangguhan belum tersimpan. Periksa kembali email, alasan, pesan untuk pengguna, dan lama penangguhan.'));
         }
     }
 
@@ -53,8 +52,7 @@ class CustomerSuspensionAdmin extends BaseController
         } catch (\DomainException | \InvalidArgumentException $e) {
             return $this->back($e->getMessage());
         } catch (\Throwable $e) {
-            log_message('error', 'Admin reinstate customer failed: ' . get_class($e));
-            return $this->back('Penangguhan belum dapat dicabut. Periksa database dan coba lagi.');
+            return $this->back(\App\Services\AdminFeedback::failure('Pencabutan penangguhan akun', $e, 'Penangguhan belum dapat dicabut. Periksa kembali akun yang dipilih lalu coba lagi.'));
         }
     }
 

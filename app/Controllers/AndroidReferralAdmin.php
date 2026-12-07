@@ -31,8 +31,7 @@ final class AndroidReferralAdmin extends BaseController
         } catch (\DomainException $e) {
             $message = $e->getMessage();
         } catch (\Throwable $e) {
-            log_message('error', 'Affiliate admin save failed: ' . get_class($e));
-            $message = 'Pengaturan belum tersimpan. Pastikan tabel referral sudah dibuat dan periksa log server.';
+            $message = \App\Services\AdminFeedback::failure('Pengaturan program ajak teman', $e, 'Pengaturan belum tersimpan. Periksa kembali nilai hadiah dan batas program, lalu coba lagi.');
         }
         return redirect()->to('/androidreferraladmin')->withCookies()->with('msg', $message);
     }

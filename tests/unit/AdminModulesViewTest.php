@@ -57,7 +57,7 @@ final class AdminModulesViewTest extends CIUnitTestCase
         if (getenv('LUNAREA_MODULE_PREVIEW')==='1') $this->preview($page,$html);
     }
 
-    private function contract(string $source): array
+    private function contract(string $source, string $page): array
     {
         $source=preg_replace_callback('~<\?(?:php|=).*?\?>~s',static fn($m)=>'PHP_'.substr(hash('sha256',$m[0]),0,12),$source);
         preg_match_all('~<(form|input|select|textarea)\b([^>]*)>~i',$source,$tags,PREG_SET_ORDER);
@@ -70,6 +70,7 @@ final class AdminModulesViewTest extends CIUnitTestCase
             $row=[]; foreach ($form?['action','method','enctype']:['name','type','value','min','max','step','maxlength','multiple'] as $key) $row[$key]=$attrs[$key]??'';
             if (!$form && $row['name']==='cari') { $row['type']=''; $row['value']=''; }
             if (!$form && $row['name']==='waktu' && $row['type']==='datetime-local' && $row['value']!=='') $row['value']='[datetime-local default]';
+            if (!$form && in_array($page,['addArtikel1','editArtikel'],true) && in_array($row['name'],['judul','penulis'],true) && $row['value']!=='') $row['value']='[submitted value]';
             $result[$form?'forms':'fields'][]=$row;
         }
         return $result;
@@ -79,7 +80,7 @@ final class AdminModulesViewTest extends CIUnitTestCase
     {
         $manifest=json_decode(file_get_contents(TESTPATH.'fixtures/admin-form-contract.json'),true);
         foreach ($manifest as $page=>$expected) {
-            $actual=$this->contract(file_get_contents(APPPATH.'Views/pages/'.$page.'.php'));
+            $actual=$this->contract(file_get_contents(APPPATH.'Views/pages/'.$page.'.php'),$page);
             // UI sections may move; field names/defaults and their multiplicity must stay intact.
             foreach (['forms','fields'] as $key) {
                 usort($expected[$key], static fn($a,$b)=>strcmp(json_encode($a),json_encode($b)));

@@ -25,12 +25,14 @@ final class ArticleImageProcessorTest extends CIUnitTestCase
     public function testRejectsInvalidImageAndOversizedInput(): void
     {
         $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Format Gambar Header belum sesuai. Pilih file JPG, PNG, atau WebP.');
         ArticleImageProcessor::toWebp('not-an-image');
     }
 
     public function testRejectsInputOverEightMegabytes(): void
     {
         $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Gambar Header terlalu besar. Ukuran maksimum adalah 8 MB.');
         ArticleImageProcessor::toWebp(str_repeat('x', ArticleImageProcessor::MAX_SOURCE_BYTES + 1));
     }
 }
