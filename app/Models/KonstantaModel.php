@@ -139,6 +139,8 @@ class KonstantaModel extends Model
             'end_time' => '23:59',
             'limit' => 12,
             'product_ids' => [],
+            'product_discounts' => [],
+            'product_minimum_prices' => [],
         ];
     }
 
@@ -332,6 +334,20 @@ class KonstantaModel extends Model
         $defaults['product_ids'] = array_slice(array_values(array_unique(array_filter(array_map(static function ($id) {
             return is_scalar($id) ? trim((string)$id) : '';
         }, $productIds), static fn($id) => $id !== ''))), 0, 24);
+        $discounts = is_array($defaults['product_discounts']) ? $defaults['product_discounts'] : [];
+        $defaults['product_discounts'] = [];
+        foreach ($discounts as $id => $discount) {
+            if (is_scalar($id) && is_numeric($discount) && (int)$discount >= 1 && (int)$discount <= 99) {
+                $defaults['product_discounts'][trim((string)$id)] = (int)$discount;
+            }
+        }
+        $minimumPrices = is_array($defaults['product_minimum_prices']) ? $defaults['product_minimum_prices'] : [];
+        $defaults['product_minimum_prices'] = [];
+        foreach ($minimumPrices as $id => $price) {
+            if (is_scalar($id) && is_numeric($price) && (float)$price >= 0) {
+                $defaults['product_minimum_prices'][trim((string)$id)] = (int)min(2000000000, (float)$price);
+            }
+        }
         $defaults['limit'] = $defaults['mode'] === 'manual'
             ? min(24, count($defaults['product_ids']))
             : min(24, max(4, (int)$defaults['limit']));
@@ -348,6 +364,20 @@ class KonstantaModel extends Model
         $productIds = array_slice(array_values(array_unique(array_filter(array_map(static function ($id) {
             return is_scalar($id) ? trim((string)$id) : '';
         }, $rawProductIds), static fn($id) => $id !== ''))), 0, 24);
+        $productDiscounts = [];
+        foreach ((array)($settings['product_discounts'] ?? []) as $id => $discount) {
+            $id = is_scalar($id) ? trim((string)$id) : '';
+            if ($id !== '' && in_array($id, $productIds, true) && is_numeric($discount) && (int)$discount >= 1 && (int)$discount <= 99) {
+                $productDiscounts[$id] = (int)$discount;
+            }
+        }
+        $minimumPrices = [];
+        foreach ((array)($settings['product_minimum_prices'] ?? []) as $id => $price) {
+            $id = is_scalar($id) ? trim((string)$id) : '';
+            if ($id !== '' && in_array($id, $productIds, true) && is_numeric($price) && (float)$price >= 0) {
+                $minimumPrices[$id] = (int)min(2000000000, (float)$price);
+            }
+        }
         $limit = min(24, max(4, (int)($settings['limit'] ?? $defaults['limit'])));
         if ($mode === 'manual') {
             $limit = min(24, count($productIds));
@@ -362,6 +392,8 @@ class KonstantaModel extends Model
             'end_time' => preg_match('/^\d{2}:\d{2}$/', (string)($settings['end_time'] ?? '')) ? $settings['end_time'] : $defaults['end_time'],
             'limit' => $limit,
             'product_ids' => $productIds,
+            'product_discounts' => $productDiscounts,
+            'product_minimum_prices' => $minimumPrices,
         ];
 
         if ($clean['title'] === '') $clean['title'] = $defaults['title'];

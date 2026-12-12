@@ -3,6 +3,9 @@
 <?php
 $variantImageMap = is_array($variantImageMap ?? null) ? $variantImageMap : [];
 $wishlistKeys = is_array($wishlistKeys ?? null) ? $wishlistKeys : [];
+$flashSaleProduct = is_array($flashSaleProduct ?? null) ? $flashSaleProduct : null;
+$displayDiscount = $flashSaleProduct ? (int)$flashSaleProduct['diskon'] : (int)($produk['diskon'] ?? 0);
+$displayPrice = $flashSaleProduct ? (int)$flashSaleProduct['harga_flash_sale'] : (int)round((100 - $displayDiscount) * (int)$produk['harga'] / 100);
 $stokVarianTampil = array_map('intval', explode(',', (string) ($produk['stok'] ?? '0')));
 $wishlistKeyFor = static fn($id, $variant) => (string)$id . '|' . mb_strtolower(trim((string)$variant));
 $initialWishlistActive = in_array($wishlistKeyFor($produk['id'], $varian[0] ?? ''), $wishlistKeys, true);
@@ -87,16 +90,12 @@ $sizeFitAvailable = count($sizeFitDimensions) === 3
                     </div>
                 <?php } ?>
                 <h1 class="product-detail-title"><?= esc($produk['nama']); ?></h1>
-                <?php if ($produk['diskon']) { ?>
+                <?php if ($displayDiscount > 0) { ?>
                     <div class="d-flex gap-1 align-items-center">
                         <p class="mb-0" style="text-decoration: line-through; font-size: small; color: grey;">Rp <?= number_format($produk['harga'], 0, ",", "."); ?></p>
-                        <p class="m-0 product-discount-badge">-<?= $produk['diskon'] ?>%</p>
+                        <p class="m-0 product-discount-badge"><?= $flashSaleProduct ? 'Promo Kilat · ' : ''; ?>-<?= $displayDiscount ?>%</p>
                     </div>
-                    <p class="mb-0 harga">Rp <?php
-                                                $persen = (100 - $produk['diskon']) / 100;
-                                                $hasil = $persen * $produk['harga'];
-                                                echo number_format($hasil, 0, ",", ".");
-                                                ?></p>
+                    <p class="mb-0 harga">Rp <?= number_format($displayPrice, 0, ",", "."); ?></p>
                 <?php } else { ?>
                     <p class="mb-0 harga">Rp <?= number_format($produk['harga'], 0, ",", "."); ?></p>
                 <?php } ?>

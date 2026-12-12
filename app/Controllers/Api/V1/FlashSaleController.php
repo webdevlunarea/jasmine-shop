@@ -23,7 +23,9 @@ final class FlashSaleController extends ApiController
                 ? (new BarangModel())->getBarangFlashSale(
                     (int)$settings['limit'],
                     (array)$settings['product_ids'],
-                    ($settings['mode'] ?? 'auto') === 'manual'
+                    ($settings['mode'] ?? 'auto') === 'manual',
+                    (array)($settings['product_discounts'] ?? []),
+                    (array)($settings['product_minimum_prices'] ?? [])
                 )
                 : [];
 
@@ -36,7 +38,9 @@ final class FlashSaleController extends ApiController
                     'name' => (string)$row['nama'],
                     'slug' => (string)$row['path'],
                     'price' => max(0, (int)($priceDigits === '' ? 0 : $priceDigits)),
+                    'sale_price' => max(0, (int)($row['harga_flash_sale'] ?? $priceDigits ?? 0)),
                     'discount_percent' => max(0, min(100, (int)($row['diskon'] ?? 0))),
+                    'configured_discount_percent' => max(0, min(99, (int)($row['diskon_flash_sale'] ?? $row['diskon'] ?? 0))),
                     'image_url' => base_url('imgpic/' . rawurlencode((string)$row['id'])),
                     'category' => (string)($row['kategori'] ?? ''),
                     'stock' => ProductVariantStock::totalStock($row['varian'] ?? '[]', (string)($row['stok'] ?? '')),

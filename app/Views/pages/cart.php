@@ -37,9 +37,9 @@ $hasStockIssue = count($indStokHabis ?? []) > 0;
                     <?php foreach ($produk as $index => $p) { ?>
                         <?php
                         $isStockIssue = in_array($index, $indStokHabis ?? [], true);
-                        $discount = (int)($p['diskon'] ?? 0);
+                        $discount = (int)($p['diskon_flash_sale'] ?? $p['diskon'] ?? 0);
                         $basePrice = (int)($p['harga'] ?? 0);
-                        $finalPrice = $discount > 0 ? (int)round(((100 - $discount) / 100) * $basePrice) : $basePrice;
+                        $finalPrice = isset($p['harga_flash_sale']) ? (int)$p['harga_flash_sale'] : ($discount > 0 ? (int)round(((100 - $discount) / 100) * $basePrice) : $basePrice);
                         $lineTotal = $finalPrice * (int)$jumlah[$index];
                         $subtotal += $lineTotal;
                         ?>
@@ -48,7 +48,7 @@ $hasStockIssue = count($indStokHabis ?? []) > 0;
                                 <span class="cart-product-img-wrap">
                                     <img src="data:image/webp;base64,<?= base64_encode($gambar[$index]); ?>" alt="<?= esc($p['nama']); ?>">
                                     <?php if ($discount > 0) { ?>
-                                        <span class="cart-discount-badge">-<?= $discount; ?>%</span>
+                                        <span class="cart-discount-badge"><?= isset($p['harga_flash_sale']) ? 'Promo Kilat' : ('-' . $discount . '%'); ?></span>
                                     <?php } ?>
                                 </span>
                                 <span class="cart-product-info">

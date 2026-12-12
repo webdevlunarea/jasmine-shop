@@ -68,6 +68,8 @@ final class AdminModulesViewTest extends CIUnitTestCase
             $form=strtolower($tag[1])==='form';
             if (!$form && empty($attrs['name'])) continue;
             $row=[]; foreach ($form?['action','method','enctype']:['name','type','value','min','max','step','maxlength','multiple'] as $key) $row[$key]=$attrs[$key]??'';
+            // Dynamic per-product flash-sale inputs are covered by their dedicated regression test.
+            if (!$form && (str_starts_with($row['name'], 'product_discounts[') || str_starts_with($row['name'], 'product_minimum_prices['))) continue;
             if (!$form && $row['name']==='cari') { $row['type']=''; $row['value']=''; }
             if (!$form && $row['name']==='waktu' && $row['type']==='datetime-local' && $row['value']!=='') $row['value']='[datetime-local default]';
             if (!$form && in_array($page,['addArtikel1','editArtikel'],true) && in_array($row['name'],['judul','penulis'],true) && $row['value']!=='') $row['value']='[submitted value]';
@@ -101,6 +103,35 @@ final class AdminModulesViewTest extends CIUnitTestCase
 
         $this->assertStringContainsString('/imgpic/P123', $html);
         $this->assertStringNotContainsString('data:image/webp;base64', $html);
+    }
+
+    public function testFlashSaleAdminOffersIndependentPerProductDiscountInput(): void
+    {
+        session()->set(['isLogin'=>true,'role'=>'1']);
+        $data = $this->data('flashSaleAdmin');
+        $data['settings']['product_discounts'] = ['P123'=>25];
+        $data['settings']['product_minimum_prices'] = ['P123'=>350000];
+        $data['products'] = [['id'=>'P123','nama'=>'Produk tanpa diskon umum','harga'=>1000000,'stok'=>'4','diskon'=>0]];
+        $html = html_entity_decode($this->render('flashSaleAdmin', $data), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $this->assertStringContainsString('name="product_discounts[P123]"', $html);
+        $this->assertStringContainsString('value="25"', $html);
+        $this->assertStringContainsString('name="product_minimum_prices[P123]"', $html);
+        $this->assertStringContainsString('value="350000"', $html);
+        $this->assertStringContainsString('Diskon produk 0%', $html);
+        $this->assertStringContainsString('Diskon manual Promo Kilat hanya berlaku di section ini', $html);
+    }
+
+    public function testFlashSaleMinimumPriceCapsPromoWithoutExceedingRegularPrice(): void
+    {
+        $pricing = \App\Services\FlashSalePricing::calculate(1000000, 50, 700000);
+        $this->assertSame(700000, $pricing['sale_price']);
+        $this->assertSame(30, $pricing['discount_percent']);
+        $this->assertSame(50, $pricing['configured_discount_percent']);
+
+        $aboveRegular = \App\Services\FlashSalePricing::calculate(1000000, 50, 1500000);
+        $this->assertSame(1000000, $aboveRegular['sale_price']);
+        $this->assertSame(0, $aboveRegular['discount_percent']);
     }
 
     public function testShippingCoverageAndSubsidyAreStillIndependentPostForms(): void

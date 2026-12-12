@@ -26,7 +26,7 @@
                     <?php foreach ($flashSaleProducts as $p) {
                         $discount = max(0, (int)($p['diskon'] ?? 0));
                         $price = (float)($p['harga'] ?? 0);
-                        $salePrice = round(((100 - $discount) / 100) * $price);
+                        $salePrice = (int)($p['harga_flash_sale'] ?? round(((100 - $discount) / 100) * $price));
                         $stockRaw = (string)($p['stok'] ?? '0');
                         $stockParts = array_filter(array_map('trim', explode(',', $stockRaw)), static fn($v) => $v !== '');
                         $totalStock = 0;

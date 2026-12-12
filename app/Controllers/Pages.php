@@ -70,6 +70,23 @@ class Pages extends BaseController
     protected $shippingQuoteModel;
     protected $orderShipmentModel;
 
+    /** Resolve current manual promo prices from server-side settings, never from form/session prices. */
+    private function manualFlashSaleProductsById(): array
+    {
+        $settings = $this->konstantaModel->getFlashSaleSettings();
+        if (empty($settings['enabled']) || ($settings['mode'] ?? '') !== 'manual' || empty($settings['product_ids'])) return [];
+        $rows = $this->barangModel->getBarangFlashSale(
+            (int)$settings['limit'],
+            (array)$settings['product_ids'],
+            true,
+            (array)($settings['product_discounts'] ?? []),
+            (array)($settings['product_minimum_prices'] ?? [])
+        );
+        $indexed = [];
+        foreach ($rows as $row) $indexed[(string)$row['id']] = $row;
+        return $indexed;
+    }
+
     protected $emailUjiCoba;
 
     // ngambil data dari model provinsi,kabupaten, kecamatan, kelurahan
@@ -772,7 +789,9 @@ class Pages extends BaseController
             $flashSaleProducts = $this->barangModel->getBarangFlashSale(
                 (int)$flashSaleSettings['limit'],
                 (array)$flashSaleSettings['product_ids'],
-                $flashSaleSettings['mode'] === 'manual'
+                $flashSaleSettings['mode'] === 'manual',
+                (array)($flashSaleSettings['product_discounts'] ?? []),
+                (array)($flashSaleSettings['product_minimum_prices'] ?? [])
             );
         }
         $flashSaleEnd = strtotime('today ' . $flashSaleSettings['end_time'] . ':59');
@@ -3006,6 +3025,7 @@ class Pages extends BaseController
         $indElementStokHabis = [];
         $subtotal = 0;
         $berat = 0;
+        $flashSaleProductsById = $this->manualFlashSaleProductsById();
         // dd($keranjang);
         if (!empty($keranjang)) {
             $productIds = array_values(array_unique(array_column($keranjang, 'id')));
@@ -3025,6 +3045,11 @@ class Pages extends BaseController
                 $productId = (string)($element['id'] ?? '');
                 $produknya = $productsById[$productId] ?? null;
                 if ($produknya) {
+                    $flashSale = $flashSaleProductsById[$productId] ?? null;
+                    if ($flashSale) {
+                        $produknya['harga_flash_sale'] = $flashSale['harga_flash_sale'];
+                        $produknya['diskon_flash_sale'] = $flashSale['diskon'];
+                    }
                     $gambarnya = $imagesById[$productId] ?? [];
                     array_push($produk, $produknya);
                     $imageColumn = 'gambar' . ((int)($element['index_gambar'] ?? 0) + 1);
@@ -3038,8 +3063,8 @@ class Pages extends BaseController
                     // );
                     // array_push($itemDetails, $item);
 
-                    $persen = (100 - $produknya['diskon']) / 100;
-                    $hasil = floor($persen * $produknya['harga']);
+                    $persen = (100 - ($produknya['diskon_flash_sale'] ?? $produknya['diskon'])) / 100;
+                    $hasil = isset($produknya['harga_flash_sale']) ? (int)$produknya['harga_flash_sale'] : floor($persen * $produknya['harga']);
                     $subtotal += $hasil * $element['jumlah'];
                     $berat += $produknya['berat'] * $element['jumlah'];
 
@@ -3697,6 +3722,7 @@ class Pages extends BaseController
         }
         if ($pemesananTungguBayar) return redirect()->to('/order/' . $pemesananTungguBayar['id_midtrans']);
 
+        $flashSaleProductsById = $this->manualFlashSaleProductsById();
         if (!empty($keranjang)) {
             $productsById = $this->barangModel->getBarangByIds(array_column($keranjang, 'id'), [
                 'id', 'nama', 'harga', 'berat', 'dimensi', 'stok', 'diskon', 'varian', 'kaca',
@@ -3704,11 +3730,16 @@ class Pages extends BaseController
             foreach ($keranjang as $ind => $element) {
                 $produknya = $productsById[(string)($element['id'] ?? '')] ?? null;
                 if ($produknya) {
+                    $flashSale = $flashSaleProductsById[(string)$produknya['id']] ?? null;
+                    if ($flashSale) {
+                        $produknya['harga_flash_sale'] = $flashSale['harga_flash_sale'];
+                        $produknya['diskon_flash_sale'] = $flashSale['diskon'];
+                    }
                     array_push($produk, $produknya);
                     array_push($jumlah, $element['jumlah']);
 
-                    $persen = (100 - $produknya['diskon']) / 100;
-                    $hasil = round($persen * $produknya['harga']);
+                    $persen = (100 - ($produknya['diskon_flash_sale'] ?? $produknya['diskon'])) / 100;
+                    $hasil = isset($produknya['harga_flash_sale']) ? (int)$produknya['harga_flash_sale'] : round($persen * $produknya['harga']);
                     $subtotal += $hasil * $element['jumlah'];
                     $dimensi = $this->normalizeProductDimensions($produknya['dimensi'] ?? '');
                     $shippingWeightDetails[] = [
@@ -4543,6 +4574,7 @@ class Pages extends BaseController
         $produk = [];
         $subtotal = 0;
         $itemDetails = [];
+        $flashSaleProductsById = $this->manualFlashSaleProductsById();
         $preorder = $this->preorderBarangModel->where(['email_customer' => $email])->findAll();
         $preorderByProductId = [];
         foreach ($preorder as $preorderRow) {
@@ -4572,8 +4604,13 @@ class Pages extends BaseController
                     session()->setFlashdata('msg', 'Salah satu produk keranjang sudah tidak tersedia. Periksa kembali keranjang Anda.');
                     return redirect()->to('/cart');
                 }
-                $persen = (100 - $produknya['diskon']) / 100;
-                $hasil = (int)round($persen * $produknya['harga']);
+                $flashSale = $flashSaleProductsById[$productId] ?? null;
+                if ($flashSale) {
+                    $produknya['harga_flash_sale'] = $flashSale['harga_flash_sale'];
+                    $produknya['diskon_flash_sale'] = $flashSale['diskon'];
+                }
+                $persen = (100 - ($produknya['diskon_flash_sale'] ?? $produknya['diskon'])) / 100;
+                $hasil = isset($produknya['harga_flash_sale']) ? (int)$produknya['harga_flash_sale'] : (int)round($persen * $produknya['harga']);
                 $subtotal += $hasil * (int)$element['jumlah'];
                 $orderItem = [
                     'id' => $produknya['id'],
@@ -7536,6 +7573,7 @@ class Pages extends BaseController
         }
         $produk = $this->barangModel->getBarangNama($nama);
         if (!$produk) return redirect()->to('/all');
+        $flashSaleProduct = $this->manualFlashSaleProductsById()[(string)$produk['id']] ?? null;
         $produksekategori = $this->barangModel->where(['active' => '1', 'subkategori' => $produk['subkategori']])->where('id !=', $produk['id'])->orderBy('tracking_pop', 'desc')->findAll(10, 0);
         $gambarnya = $this->gambarBarangModel->getGambar($produk['id']);
         $varian = json_decode($produk['varian'], true);
@@ -7589,6 +7627,7 @@ class Pages extends BaseController
             'title' => $produk['nama'],
             'metaDeskripsi' => $produkSeoDescription,
             'produk' => $produk,
+            'flashSaleProduct' => $flashSaleProduct,
             'gambar' => $gambarnya,
             'varian' => $varian,
             'dimensi' => $dimensi,
@@ -8756,7 +8795,9 @@ class Pages extends BaseController
             $previewProducts = $this->barangModel->getBarangFlashSale(
                 (int)$settings['limit'],
                 (array)$settings['product_ids'],
-                $settings['mode'] === 'manual'
+                $settings['mode'] === 'manual',
+                (array)($settings['product_discounts'] ?? []),
+                (array)($settings['product_minimum_prices'] ?? [])
             );
         }
 
@@ -8795,7 +8836,7 @@ class Pages extends BaseController
         $invalidSelectionCount = count(array_filter($postedProductIds, static fn($id) => !isset($eligibleIds[(string)$id])));
         $postedProductIds = array_values(array_filter($postedProductIds, static fn($id) => isset($eligibleIds[(string)$id])));
         if ($enabled && $mode === 'manual' && !$postedProductIds) {
-            return redirect()->to('/flashsaleadmin')->with('msg', 'Produk pilihan sudah tidak memenuhi syarat diskon atau status aktif. Pilih ulang produk yang tersedia; pengaturan sebelumnya tetap digunakan.');
+            return redirect()->to('/flashsaleadmin')->with('msg', 'Produk yang dipilih sudah tidak aktif atau tidak tersedia. Pilih ulang produk yang tersedia; pengaturan sebelumnya tetap digunakan.');
         }
 
         $settings = [
@@ -8807,6 +8848,8 @@ class Pages extends BaseController
             'end_time' => $this->request->getPost('end_time'),
             'limit' => $this->request->getPost('limit'),
             'product_ids' => $postedProductIds,
+            'product_discounts' => (array)($this->request->getPost('product_discounts') ?? []),
+            'product_minimum_prices' => (array)($this->request->getPost('product_minimum_prices') ?? []),
         ];
 
         $saved = $this->konstantaModel->saveFlashSaleSettings($settings);

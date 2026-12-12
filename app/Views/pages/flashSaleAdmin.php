@@ -2,6 +2,8 @@
 <?= $this->section('content'); ?>
 <?php
 $selectedIds = array_flip((array)($settings['product_ids'] ?? []));
+$productDiscounts = (array)($settings['product_discounts'] ?? []);
+$productMinimumPrices = (array)($settings['product_minimum_prices'] ?? []);
 $previewProducts = $previewProducts ?? [];
 $isManualMode = ($settings['mode'] ?? 'auto') === 'manual';
 ?>
@@ -60,13 +62,13 @@ $isManualMode = ($settings['mode'] ?? 'auto') === 'manual';
                             <option value="auto" <?= ($settings['mode'] ?? 'auto') === 'auto' ? 'selected' : ''; ?>>Otomatis dari diskon terbesar</option>
                             <option value="manual" <?= ($settings['mode'] ?? 'auto') === 'manual' ? 'selected' : ''; ?>>Manual pilih produk</option>
                         </select>
-                        <small class="text-secondary">Produk tetap wajib punya diskon dari sistem.</small>
+                        <small class="text-secondary">Mode otomatis memakai diskon produk. Mode manual memakai diskon Promo Kilat per produk.</small>
                     </div>
                 </div>
 
                 <div class="flash-admin-preview mt-4">
                     <span><i class="material-icons">bolt</i> Preview alur</span>
-                    <p class="mb-0">Homepage mengikuti setting di admin ini. Harga, diskon, stok, dan status aktif tetap dari data produk/sistem.</p>
+                    <p class="mb-0">Diskon manual Promo Kilat hanya berlaku di section ini; diskon produk utama tidak berubah.</p>
                     <div class="flash-admin-sync mt-3">
                         <div>
                             <small>Status</small>
@@ -94,7 +96,7 @@ $isManualMode = ($settings['mode'] ?? 'auto') === 'manual';
                 <div class="flash-admin-panel__head">
                     <div>
                         <h5 class="fw-bold mb-1">Pilih produk manual</h5>
-                        <p class="text-secondary mb-0">Dipakai kalau mode produk diset manual. Urutan mengikuti daftar yang dipilih.</p>
+                        <p class="text-secondary mb-0">Pilih produk dan tentukan diskon khusus Promo Kilat masing-masing.</p>
                     </div>
                 </div>
 
@@ -117,14 +119,15 @@ $isManualMode = ($settings['mode'] ?? 'auto') === 'manual';
 
                 <div class="flash-product-list" id="flash-product-list">
                     <?php if (empty($products)) { ?>
-                        <div class="alert alert-info mb-0">Belum ada produk aktif yang memiliki diskon. Isi diskon dari sistem/produk terlebih dahulu.</div>
+                        <div class="alert alert-info mb-0">Belum ada produk aktif yang bisa dipilih.</div>
                     <?php } ?>
 
                     <?php foreach ($products as $p) {
                         $id = (string)$p['id'];
-                        $discount = max(0, (int)($p['diskon'] ?? 0));
+                        $discount = min(99, max(1, (int)($productDiscounts[$id] ?? $p['diskon'] ?? 10)));
                         $price = (float)($p['harga'] ?? 0);
-                        $salePrice = round(((100 - $discount) / 100) * $price);
+                        $minimumPrice = max(0, (int)($productMinimumPrices[$id] ?? 0));
+                        $salePrice = \App\Services\FlashSalePricing::calculate((int)$price, $discount, $minimumPrice, (int)($p['diskon'] ?? 0))['sale_price'];
                         $stockRaw = (string)($p['stok'] ?? '0');
                     ?>
                         <label class="flash-product-option" data-search="<?= esc(strtolower($p['nama'] . ' ' . $id)); ?>" data-id="<?= esc($id); ?>" data-name="<?= esc($p['nama']); ?>">
@@ -132,8 +135,12 @@ $isManualMode = ($settings['mode'] ?? 'auto') === 'manual';
                             <img src="<?= esc(base_url('imgpic/' . rawurlencode($id)), 'attr'); ?>" alt="<?= esc($p['nama'], 'attr'); ?>" loading="lazy" decoding="async">
                             <span class="flash-product-option__body">
                                 <strong><?= esc($p['nama']); ?></strong>
-                                <small><?= esc($id); ?> · Diskon <?= $discount; ?>% · Stok <?= esc($stockRaw); ?></small>
+                                <small><?= esc($id); ?> · Diskon produk <?= (int)($p['diskon'] ?? 0); ?>% · Stok <?= esc($stockRaw); ?></small>
                                 <em>Rp <?= number_format($salePrice, 0, ",", "."); ?> <del>Rp <?= number_format($price, 0, ",", "."); ?></del></em>
+                            </span>
+                            <span class="flash-product-controls">
+                                <span><small>Diskon kilat</small><span><input type="number" name="product_discounts[<?= esc($id, 'attr'); ?>]" min="1" max="99" value="<?= $discount; ?>" aria-label="Diskon Promo Kilat untuk <?= esc($p['nama'], 'attr'); ?>">%</span></span>
+                                <span><small>Harga minimal</small><span>Rp <input type="number" name="product_minimum_prices[<?= esc($id, 'attr'); ?>]" min="0" max="<?= (int)$price; ?>" step="1000" value="<?= $minimumPrice; ?>" aria-label="Harga minimum Promo Kilat untuk <?= esc($p['nama'], 'attr'); ?>"></span></span>
                             </span>
                         </label>
                     <?php } ?>
@@ -404,7 +411,7 @@ $isManualMode = ($settings['mode'] ?? 'auto') === 'manual';
 
     .flash-product-option {
         display: grid;
-        grid-template-columns: auto 58px minmax(0, 1fr);
+        grid-template-columns: auto 58px minmax(0, 1fr) 100px;
         align-items: center;
         gap: 12px;
         padding: 10px;
@@ -461,6 +468,11 @@ $isManualMode = ($settings['mode'] ?? 'auto') === 'manual';
         font-weight: 500;
         margin-left: 4px;
     }
+
+    .flash-product-controls { display: grid; gap: 5px; justify-items: end; color: #66737f; font-size: .68rem; }
+    .flash-product-controls > span { display: grid; gap: 2px; }
+    .flash-product-controls > span > span { display: flex; align-items: center; justify-content: end; gap: 3px; color: #243b6b; font-weight: 700; }
+    .flash-product-controls input { width: 76px; height: 31px; padding: 4px; border: 1px solid #d9d5ce; border-radius: 6px; text-align: right; }
 
     .flash-home-preview {
         padding: 14px;
@@ -540,7 +552,7 @@ $isManualMode = ($settings['mode'] ?? 'auto') === 'manual';
         }
 
         .flash-product-option {
-            grid-template-columns: auto 50px minmax(0, 1fr);
+            grid-template-columns: auto 50px minmax(0, 1fr) 82px;
         }
 
         .flash-product-option img {
@@ -601,7 +613,7 @@ $isManualMode = ($settings['mode'] ?? 'auto') === 'manual';
     .admin-module-flash-sale-admin .flash-product-option { border-color: #e9e6e0; border-radius: 8px; }
     .admin-module-flash-sale-admin .flash-text-preview strong { background: var(--theme-primary); border-radius: 5px; }
     .admin-module-flash-sale-admin .flash-text-preview h4 { color: var(--theme-primary); font-size: 18px; font-weight: 600; }
-    .admin-module-flash-sale-admin .flash-product-option { grid-template-columns: 20px 54px minmax(0, 1fr); gap: 11px; padding: 10px; }
+    .admin-module-flash-sale-admin .flash-product-option { grid-template-columns: 20px 54px minmax(0, 1fr) 92px; gap: 11px; padding: 10px; }
     .admin-module-flash-sale-admin .flash-product-option:hover,
     .admin-module-flash-sale-admin .flash-product-option:has(input:checked) { border-color: var(--theme-accent, #c7a78a); background: #fbf8f4; }
     .admin-module-flash-sale-admin .flash-product-option img { width: 54px; height: 54px; border-radius: 6px; }
@@ -615,7 +627,7 @@ $isManualMode = ($settings['mode'] ?? 'auto') === 'manual';
     .admin-module-flash-sale-admin .flash-product-list { gap: 8px; max-height: 540px; }
     @media (max-width: 575.98px) {
         .admin-module-flash-sale-admin .flash-admin-panel { padding: 15px; }
-        .admin-module-flash-sale-admin .flash-product-option { grid-template-columns: 20px 46px minmax(0, 1fr); gap: 8px; }
+        .admin-module-flash-sale-admin .flash-product-option { grid-template-columns: 20px 46px minmax(0, 1fr) 82px; gap: 8px; }
         .admin-module-flash-sale-admin .flash-product-option img { width: 46px; height: 46px; }
     }
 </style>

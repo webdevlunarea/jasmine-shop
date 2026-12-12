@@ -97,7 +97,7 @@ class BarangModel extends Model
         return $this->select('id,nama,path,harga,stok,diskon,varian,terjual,terjual_custom,tracking_pop')
             ->where(['active' => '1'])->orderBy('tracking_pop', 'desc')->findAll(10, 0);
     }
-    public function getBarangFlashSale(int $limit = 12, array $productIds = [], bool $manual = false)
+    public function getBarangFlashSale(int $limit = 12, array $productIds = [], bool $manual = false, array $productDiscounts = [], array $productMinimumPrices = [])
     {
         $limit = min(24, max(4, $limit));
         $productIds = array_values(array_unique(array_filter(array_map('trim', $productIds))));
@@ -110,7 +110,6 @@ class BarangModel extends Model
             $limit = min(24, count($productIds));
             $rows = $this->select('id,nama,path,harga,stok,diskon,varian,terjual,terjual_custom')
                 ->where(['active' => '1'])
-                ->where('diskon >', 0)
                 ->whereIn('id', $productIds)
                 ->findAll($limit, 0);
 
@@ -118,6 +117,19 @@ class BarangModel extends Model
             usort($rows, static function ($a, $b) use ($positions) {
                 return ($positions[$a['id']] ?? 9999) <=> ($positions[$b['id']] ?? 9999);
             });
+
+            foreach ($rows as &$row) {
+                $requestedDiscount = min(99, max(1, (int)($productDiscounts[(string)$row['id']] ?? $row['diskon'] ?? 0)));
+                $price = max(0, (int)($row['harga'] ?? 0));
+                $minimumPrice = max(0, (int)($productMinimumPrices[(string)$row['id']] ?? 0));
+                $pricing = \App\Services\FlashSalePricing::calculate($price, $requestedDiscount, $minimumPrice, (int)($row['diskon'] ?? 0));
+                $row['diskon_flash_sale'] = $requestedDiscount;
+                $row['harga_flash_sale'] = $pricing['sale_price'];
+                $row['harga_minimum_flash_sale'] = $pricing['minimum_price'];
+                $row['diskon'] = $pricing['discount_percent'];
+            }
+            unset($row);
+            $rows = array_values(array_filter($rows, static fn($row) => (int)($row['diskon'] ?? 0) > 0));
 
             return $rows;
         }
@@ -133,7 +145,6 @@ class BarangModel extends Model
     {
         return $this->select('id,nama,harga,stok,diskon')
             ->where(['active' => '1'])
-            ->where('diskon >', 0)
             ->orderBy('diskon', 'desc')
             ->orderBy('nama', 'asc')
             ->findAll($limit, 0);

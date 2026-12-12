@@ -115,6 +115,19 @@ class CartController extends ApiController
     {
         $items = [];
         $subtotal = 0;
+        $flashSaleById = [];
+        $flashSettings = (new KonstantaModel())->getFlashSaleSettings();
+        if (!empty($flashSettings['enabled']) && ($flashSettings['mode'] ?? '') === 'manual' && !empty($flashSettings['product_ids'])) {
+            foreach ((new BarangModel())->getBarangFlashSale(
+                (int)$flashSettings['limit'],
+                (array)$flashSettings['product_ids'],
+                true,
+                (array)($flashSettings['product_discounts'] ?? []),
+                (array)($flashSettings['product_minimum_prices'] ?? [])
+            ) as $promoProduct) {
+                $flashSaleById[(string)$promoProduct['id']] = $promoProduct;
+            }
+        }
         foreach ($cart as $item) {
             $id = (string)($item['id'] ?? '');
             $qty = max(1, (int)($item['jumlah'] ?? 1));
@@ -128,12 +141,17 @@ class CartController extends ApiController
             $stock = ProductVariantStock::stockForIndex($variants, (string)$row['stok'], (int)$index);
             $priceDigits = preg_replace('/[^0-9]/', '', (string)$row['harga']);
             $basePrice = (int)($priceDigits ?: 0);
-            $price = (int)round($basePrice * (100 - max(0, (int)$row['diskon'])) / 100);
+            $flashSale = $flashSaleById[$id] ?? null;
+            $price = $flashSale
+                ? (int)$flashSale['harga_flash_sale']
+                : (int)round($basePrice * (100 - max(0, (int)$row['diskon'])) / 100);
+            $discount = $flashSale ? (int)$flashSale['diskon'] : (int)$row['diskon'];
             $subtotal += $price * $qty;
             $items[] = [
                 'product_id' => $id, 'name' => (string)$row['nama'], 'slug' => (string)$row['path'],
                 'variant' => $variant, 'quantity' => $qty, 'available_stock' => $stock,
-                'unit_price' => $price, 'discount_percent' => (int)$row['diskon'],
+                'unit_price' => $price, 'discount_percent' => $discount,
+                'flash_sale' => $flashSale !== null,
                 'image_url' => base_url('imgpic/' . rawurlencode($id)),
             ];
         }
