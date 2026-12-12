@@ -131,7 +131,8 @@ class BarangModel extends Model
     }
     public function getBarangFlashSaleCandidates(int $limit = 200)
     {
-        return $this->where(['active' => '1'])
+        return $this->select('id,nama,harga,stok,diskon')
+            ->where(['active' => '1'])
             ->where('diskon >', 0)
             ->orderBy('diskon', 'desc')
             ->orderBy('nama', 'asc')

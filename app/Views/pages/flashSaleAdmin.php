@@ -129,7 +129,7 @@ $isManualMode = ($settings['mode'] ?? 'auto') === 'manual';
                     ?>
                         <label class="flash-product-option" data-search="<?= esc(strtolower($p['nama'] . ' ' . $id)); ?>" data-id="<?= esc($id); ?>" data-name="<?= esc($p['nama']); ?>">
                             <input type="checkbox" name="product_ids[]" value="<?= esc($id); ?>" <?= isset($selectedIds[$id]) ? 'checked' : ''; ?>>
-                            <img src="data:image/webp;base64,<?= base64_encode($p['gambar']); ?>" alt="<?= esc($p['nama']); ?>">
+                            <img src="<?= esc(base_url('imgpic/' . rawurlencode($id)), 'attr'); ?>" alt="<?= esc($p['nama'], 'attr'); ?>" loading="lazy" decoding="async">
                             <span class="flash-product-option__body">
                                 <strong><?= esc($p['nama']); ?></strong>
                                 <small><?= esc($id); ?> · Diskon <?= $discount; ?>% · Stok <?= esc($stockRaw); ?></small>
@@ -153,7 +153,7 @@ $isManualMode = ($settings['mode'] ?? 'auto') === 'manual';
                         <div class="flash-home-preview__items">
                             <?php foreach (array_slice($previewProducts, 0, 8) as $preview) { ?>
                                 <a href="/product/<?= esc($preview['path']); ?>" target="_blank" class="flash-home-preview__item">
-                                    <img src="data:image/webp;base64,<?= base64_encode($preview['gambar']); ?>" alt="<?= esc($preview['nama']); ?>">
+                                    <img src="<?= esc(base_url('imgpic/' . rawurlencode((string) $preview['id'])), 'attr'); ?>" alt="<?= esc($preview['nama'], 'attr'); ?>" loading="lazy" decoding="async">
                                     <span><?= esc($preview['nama']); ?></span>
                                 </a>
                             <?php } ?>

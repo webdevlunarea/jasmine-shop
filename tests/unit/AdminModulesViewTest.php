@@ -90,6 +90,19 @@ final class AdminModulesViewTest extends CIUnitTestCase
         }
     }
 
+    public function testFlashSaleAdminImagesUseImageRouteWithoutLoadingBlobFields(): void
+    {
+        session()->set(['isLogin'=>true,'role'=>'1']);
+        $data = $this->data('flashSaleAdmin');
+        $data['products'] = [['id'=>'P123','nama'=>'Meja contoh','harga'=>1000000,'stok'=>'4','diskon'=>10]];
+        $data['previewProducts'] = [['id'=>'P123','path'=>'meja-contoh','nama'=>'Meja contoh']];
+
+        $html = html_entity_decode($this->render('flashSaleAdmin', $data), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        $this->assertStringContainsString('/imgpic/P123', $html);
+        $this->assertStringNotContainsString('data:image/webp;base64', $html);
+    }
+
     public function testShippingCoverageAndSubsidyAreStillIndependentPostForms(): void
     {
         $html=$this->render('shippingAdmin',$this->data('shippingAdmin'));
